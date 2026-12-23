@@ -137,17 +137,39 @@ label {
   }
 }
 
-@media print {
-  .animate-page-enter {
-    animation: none !important;
-    transform: none !important;
-  }
+@page {
+  size: A4 portrait;
+  margin: 12mm;
 }
 
 @media print {
-  body {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    box-shadow: none !important;
+  }
+
+  /* Fix notorious Chromium bug where flex/overflow on html/body/main clips multi-page PDFs */
+  html,
+  body,
+  main {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
     background: #ffffff !important;
-    color: #000000 !important;
+    color: #18181b !important;
+    font-size: 11px !important;
+  }
+
+  .animate-page-enter {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
   }
 
   .no-print {
@@ -165,8 +187,70 @@ label {
     margin: 0 !important;
   }
 
+  .print-card {
+    overflow: visible !important;
+    border: 1px solid #d4d4d8 !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+  }
+
+  .print-kpi-grid {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  .print-menu-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+  }
+
+  .print-table-wrap {
+    display: block !important;
+    overflow: visible !important;
+    width: 100% !important;
+  }
+
+  .print-table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    table-layout: auto !important;
+    font-size: 10.5px !important;
+  }
+
+  .print-table thead {
+    display: table-header-group !important;
+  }
+
+  /* Prevent repeating grand total on every printed page */
+  .print-table tfoot {
+    display: table-row-group !important;
+  }
+
+  .print-table tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .print-table th,
+  .print-table td {
+    padding: 4.5px 8px !important;
+    border-bottom: 1px solid #e4e4e7 !important;
+    vertical-align: top !important;
+  }
+
   .print-avoid-break {
-    break-inside: avoid;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .print-grand-total {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    background: #f0fdfa !important;
+    border-top: 2px solid #0f766e !important;
   }
 }
 

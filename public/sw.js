@@ -1,4 +1,7 @@
-const CACHE_NAME = "catercalc-static-v1";
+const CACHE_NAME = "catercalc-static-v2";
+const IS_LOCALHOST =
+  self.location.hostname === "localhost" ||
+  self.location.hostname === "127.0.0.1";
 const PRECACHE_URLS = [
   "/offline.html",
   "/icon-192x192.png",
@@ -49,6 +52,9 @@ self.addEventListener("fetch", (event) => {
     );
     return;
   }
+
+  // Skip caching dev assets on localhost so live reloads & print styles never go stale
+  if (IS_LOCALHOST) return;
 
   // Stale-while-revalidate for static assets & icons
   const isStaticAsset =

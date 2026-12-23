@@ -54,10 +54,10 @@ export default function RootLayout({
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#f8f7f4] text-zinc-900 overflow-x-hidden">
+      <body className="min-h-full flex flex-col bg-[#f8f7f4] text-zinc-900 overflow-x-hidden print:overflow-visible print:block">
         <AppFeedbackProvider>
           <AppNav />
-          <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-24 md:py-8">
+          <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-24 md:py-8 print:max-w-none print:p-0 print:m-0 print:block">
             <Suspense fallback={children}>
               <RouteTransition>{children}</RouteTransition>
             </Suspense>
