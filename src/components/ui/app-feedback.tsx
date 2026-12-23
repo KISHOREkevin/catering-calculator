@@ -1,0 +1,302 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { AlertTriangle, CheckCircle2, Info, Trash2, X } from "lucide-react";
+import { cn } from "@/lib/format";
+import { Button } from "./primitives";
+
+export interface ConfirmOptions {
+  title: string;
+  description?: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  tone?: "danger" | "primary";
+}
+
+type ToastTone = "success" | "error" | "info";
+
+interface ToastItem {
+  id: number;
+  message: string;
+  tone: ToastTone;
+}
+
+interface FeedbackContextValue {
+  confirm: (options: ConfirmOptions) => Promise<boolean>;
+  toast: {
+    success: (message: string) => void;
+    error: (message: string) => void;
+    info: (message: string) => void;
+  };
+}
+
+const FeedbackContext = createContext<FeedbackContextValue | null>(null);
+
+export function AppFeedbackProvider({ children }: { children: ReactNode }) {
+  const [confirmState, setConfirmState] = useState<ConfirmOptions | null>(null);
+  const resolverRef = useRef<((value: boolean) => void) | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const toastIdRef = useRef(0);
+
+  const confirm = useCallback((options: ConfirmOptions) => {
+    return new Promise<boolean>((resolve) => {
+      resolverRef.current = resolve;
+      setConfirmState(options);
+    });
+  }, []);
+
+  const settleConfirm = useCallback((result: boolean) => {
+    const resolve = resolverRef.current;
+    resolverRef.current = null;
+    setConfirmState(null);
+    if (resolve) resolve(result);
+  }, []);
+
+  const pushToast = useCallback((tone: ToastTone, message: string) => {
+    const id = ++toastIdRef.current;
+    setToasts((prev) => [...prev.slice(-2), { id, message, tone }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3400);
+  }, []);
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const toast = useMemo(
+    () => ({
+      success: (message: string) => pushToast("success", message),
+      error: (message: string) => pushToast("error", message),
+      info: (message: string) => pushToast("info", message),
+    }),
+    [pushToast],
+  );
+
+  useEffect(() => {
+    if (!confirmState) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") settleConfirm(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [confirmState, settleConfirm]);
+
+  return (
+    <FeedbackContext.Provider value={{ confirm, toast }}>
+      {children}
+
+      {/* Floating native-style Toast Stack */}
+      {toasts.length > 0 && (
+        <div
+          aria-live="polite"
+          className="no-print fixed top-[calc(env(safe-area-inset-top,0px)+4.25rem)] sm:top-20 inset-x-4 sm:inset-x-auto sm:right-5 sm:max-w-sm z-[70] flex flex-col gap-2 pointer-events-none"
+        >
+          {toasts.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => dismissToast(t.id)}
+              className={cn(
+                "pointer-events-auto animate-toast-drop w-full text-left flex items-center gap-2.5 rounded-2xl px-4 py-3 text-sm font-medium shadow-lg backdrop-blur border cursor-pointer active:scale-[0.98] transition-transform",
+                t.tone === "success" &&
+                  "bg-zinc-900/95 text-white border-zinc-800",
+                t.tone === "error" &&
+                  "bg-red-600/95 text-white border-red-500",
+                t.tone === "info" &&
+                  "bg-white/95 text-zinc-900 border-[#e5e2d9]",
+              )}
+            >
+              {t.tone === "success" && (
+                <CheckCircle2 className="h-4.5 w-4.5 text-teal-400 shrink-0" />
+              )}
+              {t.tone === "error" && (
+                <AlertTriangle className="h-4.5 w-4.5 text-red-100 shrink-0" />
+              )}
+              {t.tone === "info" && (
+                <Info className="h-4.5 w-4.5 text-teal-700 shrink-0" />
+              )}
+              <span className="flex-1 leading-snug">{t.message}</span>
+              <X className="h-4 w-4 opacity-60 shrink-0" />
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Native-style Confirm Dialog / Bottom Sheet */}
+      {confirmState && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="confirm-dialog-title"
+          aria-describedby={
+            confirmState.description ? "confirm-dialog-desc" : undefined
+          }
+          className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center sm:p-4"
+        >
+          <div
+            onClick={() => settleConfirm(false)}
+            className="animate-backdrop-fade fixed inset-0 bg-black/45 backdrop-blur-[2px]"
+          />
+          <div className="animate-sheet-up relative z-10 w-full max-w-sm rounded-t-3xl rounded-b-none sm:rounded-2xl bg-white p-5 sm:p-6 shadow-2xl border border-[#e5e2d9] safe-pb">
+            <div className="sm:hidden mx-auto w-10 h-1 rounded-full bg-zinc-300 -mt-1 mb-4" />
+
+            <div className="flex items-start gap-3.5">
+              <div
+                className={cn(
+                  "h-11 w-11 rounded-2xl flex items-center justify-center shrink-0",
+                  confirmState.tone === "danger"
+                    ? "bg-red-50 text-red-600"
+                    : "bg-teal-50 text-teal-700",
+                )}
+              >
+                {confirmState.tone === "danger" ? (
+                  <Trash2 className="h-5 w-5" />
+                ) : (
+                  <AlertTriangle className="h-5 w-5" />
+                )}
+              </div>
+              <div className="flex-1 min-w-0 pt-0.5">
+                <h2
+                  id="confirm-dialog-title"
+                  className="text-base font-semibold text-zinc-900"
+                >
+                  {confirmState.title}
+                </h2>
+                {confirmState.description && (
+                  <p
+                    id="confirm-dialog-desc"
+                    className="text-sm text-zinc-500 mt-1 leading-relaxed"
+                  >
+                    {confirmState.description}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 mt-6">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => settleConfirm(false)}
+                className="w-full rounded-xl"
+              >
+                {confirmState.cancelLabel ?? "Cancel"}
+              </Button>
+              <Button
+                type="button"
+                variant={confirmState.tone === "danger" ? "danger" : "primary"}
+                onClick={() => settleConfirm(true)}
+                className={cn(
+                  "w-full rounded-xl",
+                  confirmState.tone === "danger" &&
+                    "bg-red-600 text-white border-red-600 hover:bg-red-700",
+                )}
+                autoFocus
+              >
+                {confirmState.confirmLabel ??
+                  (confirmState.tone === "danger" ? "Delete" : "Confirm")}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </FeedbackContext.Provider>
+  );
+}
+
+export function useFeedback() {
+  const ctx = useContext(FeedbackContext);
+  if (!ctx) {
+    throw new Error("useFeedback must be used within AppFeedbackProvider");
+  }
+  return ctx;
+}
+
+/**
+ * Reusable native-style Modal (bottom sheet on mobile, centered card on desktop)
+ * with backdrop tap close, Escape key close, and body scroll lock.
+ */
+export function ModalSheet({
+  open,
+  onClose,
+  title,
+  subtitle,
+  maxWidthClass = "max-w-lg",
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  subtitle?: string;
+  maxWidthClass?: string;
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4"
+    >
+      <div
+        onClick={onClose}
+        className="animate-backdrop-fade fixed inset-0 bg-black/45 backdrop-blur-[2px]"
+      />
+      <div
+        className={cn(
+          "animate-sheet-up relative z-10 w-full rounded-t-3xl rounded-b-none sm:rounded-2xl bg-white border border-[#e5e2d9] p-5 sm:p-6 shadow-2xl max-h-[92vh] overflow-y-auto safe-pb",
+          maxWidthClass,
+        )}
+      >
+        <div className="sm:hidden mx-auto w-10 h-1 rounded-full bg-zinc-300 -mt-1 mb-3" />
+        <div className="flex items-start justify-between gap-3 mb-4">
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold text-zinc-900">{title}</h2>
+            {subtitle && (
+              <p className="text-xs text-zinc-500 mt-0.5">{subtitle}</p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="p-2 -mr-1 -mt-1 rounded-full text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
