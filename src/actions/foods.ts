@@ -73,6 +73,7 @@ export async function createFoodAction(
       .insert(foods)
       .values({
         name: data.name,
+        nameTa: data.nameTa || null,
         category: data.category,
         description: data.description || null,
         defaultServings: data.defaultServings,
@@ -128,6 +129,7 @@ export async function updateFoodAction(
         .update(foods)
         .set({
           name: data.name,
+          nameTa: data.nameTa || null,
           category: data.category,
           description: data.description || null,
           defaultServings: data.defaultServings,

@@ -5,14 +5,71 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { AlertTriangle, CheckCircle2, Info, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/format";
 import { Button } from "./primitives";
+
+// Ref-counted body/html scroll lock that hides the scrollbar cleanly (so modal
+// backdrops fill 100% edge-to-edge with zero white stripe) AND compensates
+// padding-right so page content & sticky header never shift by even 1px.
+let activeLocks = 0;
+let savedHtmlOverflow = "";
+let savedBodyOverflow = "";
+let savedBodyPaddingRight = "";
+
+function lockBodyScroll() {
+  if (typeof window === "undefined") return;
+  if (activeLocks === 0) {
+    savedHtmlOverflow = document.documentElement.style.overflow;
+    savedBodyOverflow = document.body.style.overflow;
+    savedBodyPaddingRight = document.body.style.paddingRight;
+
+    const scrollbarWidth =
+      window.innerWidth - document.documentElement.clientWidth;
+
+    if (scrollbarWidth > 0) {
+      const currentPadding =
+        parseFloat(window.getComputedStyle(document.body).paddingRight) || 0;
+      document.body.style.paddingRight = `${currentPadding + scrollbarWidth}px`;
+      document.documentElement.style.setProperty(
+        "--scrollbar-comp",
+        `${scrollbarWidth}px`,
+      );
+    }
+
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+  }
+  activeLocks += 1;
+}
+
+function unlockBodyScroll() {
+  if (typeof window === "undefined" || activeLocks === 0) return;
+  activeLocks -= 1;
+  if (activeLocks === 0) {
+    document.documentElement.style.overflow = savedHtmlOverflow;
+    document.body.style.overflow = savedBodyOverflow;
+    document.body.style.paddingRight = savedBodyPaddingRight;
+    document.documentElement.style.removeProperty("--scrollbar-comp");
+  }
+}
+
+function useBodyScrollLock(locked: boolean) {
+  useLayoutEffect(() => {
+    if (!locked) return;
+    lockBodyScroll();
+    return () => {
+      unlockBodyScroll();
+    };
+  }, [locked]);
+}
 
 export interface ConfirmOptions {
   title: string;
@@ -82,16 +139,15 @@ export function AppFeedbackProvider({ children }: { children: ReactNode }) {
     [pushToast],
   );
 
+  useBodyScrollLock(Boolean(confirmState));
+
   useEffect(() => {
     if (!confirmState) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") settleConfirm(false);
     };
     window.addEventListener("keydown", onKey);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", onKey);
     };
   }, [confirmState, settleConfirm]);
@@ -246,57 +302,63 @@ export function ModalSheet({
   maxWidthClass?: string;
   children: ReactNode;
 }) {
+  useBodyScrollLock(open);
+
   useEffect(() => {
     if (!open) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", onKey);
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4"
+      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-6"
     >
       <div
         onClick={onClose}
-        className="animate-backdrop-fade fixed inset-0 bg-black/45 backdrop-blur-[2px]"
+        className="animate-backdrop-fade fixed inset-0 bg-zinc-950/50 backdrop-blur-[3px]"
       />
       <div
         className={cn(
-          "animate-sheet-up relative z-10 w-full rounded-t-3xl rounded-b-none sm:rounded-2xl bg-white border border-[#e5e2d9] p-5 sm:p-6 shadow-2xl max-h-[92vh] overflow-y-auto safe-pb",
+          "animate-sheet-up relative z-10 w-full rounded-t-3xl rounded-b-none sm:rounded-2xl bg-white border border-[#e5e2d9] shadow-2xl max-h-[90dvh] flex flex-col safe-pb",
           maxWidthClass,
         )}
       >
-        <div className="sm:hidden mx-auto w-10 h-1 rounded-full bg-zinc-300 -mt-1 mb-3" />
-        <div className="flex items-start justify-between gap-3 mb-4">
+        <div className="sm:hidden mx-auto w-10 h-1 rounded-full bg-zinc-300 mt-2.5 shrink-0" />
+        <div className="flex items-start justify-between gap-3 px-5 sm:px-6 pt-4 sm:pt-5 pb-3.5 border-b border-[#efede7] shrink-0">
           <div className="min-w-0">
-            <h2 className="text-lg font-semibold text-zinc-900">{title}</h2>
+            <h2 className="text-lg font-semibold tracking-tight text-zinc-900">
+              {title}
+            </h2>
             {subtitle && (
-              <p className="text-xs text-zinc-500 mt-0.5">{subtitle}</p>
+              <p className="text-xs text-zinc-500 mt-0.5 leading-relaxed">
+                {subtitle}
+              </p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="p-2 -mr-1 -mt-1 rounded-full text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer"
+            className="p-1.5 -mr-1 -mt-0.5 rounded-full text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer shrink-0"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
-        {children}
+        <div className="px-5 sm:px-6 py-4 sm:py-5 overflow-y-auto">
+          {children}
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

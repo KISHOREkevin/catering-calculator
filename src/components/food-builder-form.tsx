@@ -3,24 +3,24 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import {
-  AlertCircle,
-  ArrowLeft,
-  Plus,
-  Save,
-  Trash2,
-} from "lucide-react";
+import { AlertCircle, ArrowLeft, Languages, Plus, Save, Trash2 } from "lucide-react";
 import { createFoodAction, updateFoodAction } from "@/actions/foods";
+import { translateToTamilAction } from "@/actions/translate";
 import { FOOD_CATEGORIES } from "@/lib/constants";
 import { formatCurrency } from "@/lib/format";
+import {
+  formatRateLocalized,
+  translateCategory,
+  translateItemName,
+} from "@/lib/i18n";
 import type { FoodDTO, IngredientDTO } from "@/lib/types";
 import {
   ALLOWED_UNITS,
-  formatRate,
   suggestInputUnit,
   toBaseUnit,
   type DisplayUnit,
 } from "@/lib/units";
+import { useLanguage } from "./language-provider";
 import { Badge, Button, Card, Input, Label, Select, Textarea } from "./ui/primitives";
 import { useFeedback } from "./ui/app-feedback";
 
@@ -43,8 +43,11 @@ export function FoodBuilderForm({
   existingFood?: FoodDTO;
 }) {
   const router = useRouter();
+  const { locale, t } = useLanguage();
   const { toast } = useFeedback();
   const [name, setName] = useState(existingFood?.name ?? "");
+  const [nameTa, setNameTa] = useState(existingFood?.nameTa ?? "");
+  const [isTranslating, startTranslate] = useTransition();
   const [category, setCategory] = useState(
     existingFood?.category ?? "Main Course",
   );
@@ -112,7 +115,9 @@ export function FoodBuilderForm({
   }
 
   function removeRow(key: string) {
-    setRows((prev) => (prev.length > 1 ? prev.filter((r) => r.key !== key) : prev));
+    setRows((prev) =>
+      prev.length > 1 ? prev.filter((r) => r.key !== key) : prev,
+    );
   }
 
   function updateRowIngredient(key: string, nextIngId: string) {
@@ -174,6 +179,7 @@ export function FoodBuilderForm({
     startTransition(async () => {
       const payload = {
         name,
+        nameTa,
         category,
         description,
         defaultServings: Number(defaultServings),
@@ -194,7 +200,13 @@ export function FoodBuilderForm({
       }
 
       toast.success(
-        existingFood ? `Updated "${name}".` : `Saved "${name}".`,
+        existingFood
+          ? locale === "ta"
+            ? `"${name}" புதுப்பிக்கப்பட்டது.`
+            : `Updated "${name}".`
+          : locale === "ta"
+            ? `"${name}" சேமிக்கப்பட்டது.`
+            : `Saved "${name}".`,
       );
       router.push("/foods");
     });
@@ -204,19 +216,34 @@ export function FoodBuilderForm({
     return (
       <Card className="p-8 text-center space-y-3">
         <h2 className="text-lg font-semibold text-zinc-900">
-          Add ingredients first
+          {t.foods.needIngredientsTitle}
         </h2>
         <p className="text-sm text-zinc-600 max-w-md mx-auto">
-          Before creating a food recipe, add at least one ingredient (with its market price) in the Ingredients page.
+          {t.foods.needIngredientsDesc}
         </p>
         <Link
           href="/ingredients"
-          className="inline-flex items-center gap-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white px-4 py-2 text-sm font-medium"
+          className="inline-flex items-center gap-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white px-4 py-2 text-sm font-medium"
         >
-          Go to Ingredients
+          {t.foods.goToIngredients}
         </Link>
       </Card>
     );
+  }
+
+  function handleAutoTranslate() {
+    if (!name.trim()) {
+      toast.info(t.ingredients.translateEnterFirst);
+      return;
+    }
+    startTranslate(async () => {
+      const res = await translateToTamilAction(name);
+      if (!res.ok) {
+        toast.error(t.ingredients.translateFailed);
+        return;
+      }
+      setNameTa(res.data.translated);
+    });
   }
 
   return (
@@ -227,13 +254,11 @@ export function FoodBuilderForm({
           className="inline-flex items-center gap-1.5 text-sm text-zinc-600 hover:text-zinc-900"
         >
           <ArrowLeft className="h-4 w-4" />
-          Back to Foods
+          {t.foods.backToFoods}
         </Link>
-        <div className="flex items-center gap-2">
-          <Badge variant="teal" className="tabular-nums text-xs py-1 px-3">
-            Est. {formatCurrency(costPreview.perGuest)} / guest
-          </Badge>
-        </div>
+        <Badge variant="teal" className="tabular-nums text-xs py-1 px-3">
+          {t.foods.estPerGuestShort}: {formatCurrency(costPreview.perGuest)}
+        </Badge>
       </div>
 
       {error && (
@@ -244,21 +269,47 @@ export function FoodBuilderForm({
       )}
 
       {/* Basic Info */}
-      <Card className="p-6 space-y-4">
-        <h2 className="text-base font-semibold text-zinc-900">Food Details</h2>
+      <Card className="p-5 sm:p-6 space-y-4">
+        <h2 className="text-base font-semibold text-zinc-900">
+          {t.foods.detailsTitle}
+        </h2>
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
           <div className="sm:col-span-6">
-            <Label htmlFor="food-name">Food / Dish Name *</Label>
+            <Label htmlFor="food-name">{t.foods.foodNameLabel}</Label>
             <Input
               id="food-name"
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Chicken Dum Biryani"
+              placeholder={t.foods.foodNamePlaceholder}
             />
           </div>
-          <div className="sm:col-span-3">
-            <Label htmlFor="food-category">Category *</Label>
+          <div className="sm:col-span-6">
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <Label htmlFor="food-name-ta" className="mb-0">
+                {t.foods.foodNameTaLabel}
+              </Label>
+              <button
+                type="button"
+                disabled={isTranslating || !name.trim()}
+                onClick={handleAutoTranslate}
+                className="inline-flex items-center gap-1 rounded-lg bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2.5 py-1 text-[11px] font-semibold text-teal-800 transition-colors disabled:opacity-45 cursor-pointer"
+              >
+                <Languages className="h-3 w-3" />
+                {isTranslating
+                  ? t.ingredients.translating
+                  : t.ingredients.autoTranslateBtn}
+              </button>
+            </div>
+            <Input
+              id="food-name-ta"
+              value={nameTa}
+              onChange={(e) => setNameTa(e.target.value)}
+              placeholder={t.foods.foodNameTaPlaceholder}
+            />
+          </div>
+          <div className="sm:col-span-6">
+            <Label htmlFor="food-category">{t.foods.categoryLabel}</Label>
             <Select
               id="food-category"
               value={category}
@@ -266,13 +317,13 @@ export function FoodBuilderForm({
             >
               {FOOD_CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
-                  {cat}
+                  {translateCategory(cat, locale)}
                 </option>
               ))}
             </Select>
           </div>
-          <div className="sm:col-span-3">
-            <Label htmlFor="food-servings">Recipe Base Servings *</Label>
+          <div className="sm:col-span-6">
+            <Label htmlFor="food-servings">{t.foods.servingsLabel}</Label>
             <Input
               id="food-servings"
               type="number"
@@ -286,36 +337,37 @@ export function FoodBuilderForm({
           </div>
         </div>
         <p className="text-xs text-zinc-500">
-          Tip: Enter ingredient amounts for <strong>{servingsNum}</strong>{" "}
-          {servingsNum === 1 ? "guest" : "guests"} below. The calculator will automatically scale them to any guest count (e.g. 50, 200, or 1000 guests).
+          {t.foods.servingsTipStart} <strong>{servingsNum}</strong>{" "}
+          {servingsNum === 1 ? t.common.guest : t.common.guests}{" "}
+          {t.foods.servingsTipEnd}
         </p>
         <div>
-          <Label htmlFor="food-desc">Description (optional)</Label>
+          <Label htmlFor="food-desc">{t.foods.descLabel}</Label>
           <Textarea
             id="food-desc"
             rows={2}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Short note about this dish or serving style..."
+            placeholder={t.foods.descPlaceholder}
           />
         </div>
       </Card>
 
       {/* Ingredients Builder */}
-      <Card className="p-6 space-y-4">
+      <Card className="p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-zinc-900">
-              Recipe Ingredients (for {servingsNum}{" "}
-              {servingsNum === 1 ? "guest" : "guests"})
+              {t.foods.recipeIngredientsTitle} ({servingsNum}{" "}
+              {servingsNum === 1 ? t.common.guest : t.common.guests})
             </h2>
             <p className="text-xs text-zinc-500">
-              Select each ingredient and how much is needed for this batch size.
+              {t.foods.recipeIngredientsSub}
             </p>
           </div>
           <Button type="button" variant="secondary" size="sm" onClick={addRow}>
             <Plus className="h-4 w-4" />
-            Add Row
+            {t.foods.addRow}
           </Button>
         </div>
 
@@ -331,7 +383,9 @@ export function FoodBuilderForm({
                 className="grid grid-cols-12 gap-2.5 items-end rounded-xl border border-[#efede7] bg-zinc-50/70 p-3"
               >
                 <div className="col-span-12 sm:col-span-5">
-                  <Label>Ingredient #{idx + 1}</Label>
+                  <Label>
+                    {t.foods.ingredientN} #{idx + 1}
+                  </Label>
                   <Select
                     value={row.ingredientId}
                     onChange={(e) =>
@@ -340,29 +394,31 @@ export function FoodBuilderForm({
                     required
                   >
                     <option value="" disabled>
-                      Choose ingredient...
+                      {t.foods.chooseIngredient}
                     </option>
                     {ingredients.map((i) => (
                       <option key={i.id} value={i.id}>
-                        {i.name} ({i.category})
+                        {translateItemName(i.name, locale, i.nameTa)} (
+                        {translateCategory(i.category, locale)})
                       </option>
                     ))}
                   </Select>
                   {ing && (
                     <p className="text-[11px] text-zinc-500 mt-1 tabular-nums">
-                      Rate:{" "}
-                      {formatRate(
+                      {t.foods.rateLabel}{" "}
+                      {formatRateLocalized(
                         ing.purchasePrice,
                         ing.purchaseQuantity,
                         ing.unitType,
                         formatCurrency,
+                        locale,
                       )}
                     </p>
                   )}
                 </div>
 
                 <div className="col-span-5 sm:col-span-3">
-                  <Label>Quantity</Label>
+                  <Label>{t.foods.quantityLabel}</Label>
                   <Input
                     type="number"
                     inputMode="decimal"
@@ -373,12 +429,12 @@ export function FoodBuilderForm({
                     onChange={(e) =>
                       updateRowField(row.key, "quantity", e.target.value)
                     }
-                    placeholder="e.g. 120"
+                    placeholder="120"
                   />
                 </div>
 
                 <div className="col-span-4 sm:col-span-2">
-                  <Label>Unit</Label>
+                  <Label>{t.foods.unitLabel}</Label>
                   <Select
                     value={row.unit}
                     onChange={(e) =>
@@ -418,15 +474,15 @@ export function FoodBuilderForm({
 
         <div className="rounded-xl bg-teal-50/70 border border-teal-100 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="text-xs text-teal-900">
-            Batch total for{" "}
+            {t.foods.batchTotalLabel}{" "}
             <strong className="tabular-nums">{servingsNum}</strong>{" "}
-            {servingsNum === 1 ? "guest" : "guests"}:{" "}
+            {servingsNum === 1 ? t.common.guest : t.common.guests}:{" "}
             <strong className="tabular-nums">
               {formatCurrency(costPreview.batchCost)}
             </strong>
           </div>
           <div className="text-sm font-bold text-teal-900 tabular-nums">
-            Cost per guest: {formatCurrency(costPreview.perGuest)}
+            {t.foods.costPerGuestLabel} {formatCurrency(costPreview.perGuest)}
           </div>
         </div>
       </Card>
@@ -434,7 +490,9 @@ export function FoodBuilderForm({
       {/* Sticky mobile save bar */}
       <div className="sticky bottom-[4.5rem] md:static z-20 rounded-2xl md:rounded-none border border-teal-200 md:border-none bg-white/95 md:bg-transparent backdrop-blur p-3 md:p-0 shadow-lg md:shadow-none flex items-center justify-between md:justify-end gap-3">
         <div className="md:hidden min-w-0">
-          <div className="text-[11px] text-zinc-500">Est. per guest</div>
+          <div className="text-[11px] text-zinc-500">
+            {t.foods.estPerGuestShort}
+          </div>
           <div className="text-base font-bold text-teal-800 tabular-nums">
             {formatCurrency(costPreview.perGuest)}
           </div>
@@ -442,17 +500,17 @@ export function FoodBuilderForm({
         <div className="flex items-center gap-2 shrink-0">
           <Link
             href="/foods"
-            className="hidden sm:inline-flex rounded-lg border border-[#d6d2c7] bg-white px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
+            className="hidden sm:inline-flex rounded-xl border border-[#d6d2c7] bg-white px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
           >
-            Cancel
+            {t.common.cancel}
           </Link>
           <Button type="submit" disabled={isPending} size="lg">
             <Save className="h-4 w-4" />
             {isPending
-              ? "Saving..."
+              ? t.common.saving
               : existingFood
-                ? "Update Food"
-                : "Save Food"}
+                ? t.foods.updateFood
+                : t.foods.saveFood}
           </Button>
         </div>
       </div>

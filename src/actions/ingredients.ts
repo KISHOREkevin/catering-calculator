@@ -50,6 +50,7 @@ export async function createIngredientAction(
       .insert(ingredients)
       .values({
         name: data.name,
+        nameTa: data.nameTa || null,
         category: data.category,
         unitType: data.unitType,
         purchasePrice: data.purchasePrice.toFixed(2),
@@ -128,6 +129,7 @@ export async function updateIngredientAction(
       .update(ingredients)
       .set({
         name: data.name,
+        nameTa: data.nameTa || null,
         category: data.category,
         unitType: data.unitType,
         purchasePrice: data.purchasePrice.toFixed(2),

@@ -6,6 +6,7 @@ export const displayUnitSchema = z.enum(["g", "kg", "ml", "L", "pcs"]);
 export const ingredientInputSchema = z
   .object({
     name: z.string().trim().min(1, "Ingredient name is required").max(120),
+    nameTa: z.string().trim().max(160).optional().default(""),
     category: z.string().trim().min(1, "Category is required").max(60),
     unitType: z.enum(unitTypeValues),
     purchasePrice: z.coerce
@@ -46,6 +47,7 @@ export const foodIngredientItemSchema = z.object({
 
 export const foodInputSchema = z.object({
   name: z.string().trim().min(1, "Food name is required").max(120),
+  nameTa: z.string().trim().max(160).optional().default(""),
   category: z.string().trim().min(1, "Category is required").max(60),
   description: z.string().trim().max(500).optional().default(""),
   defaultServings: z.coerce

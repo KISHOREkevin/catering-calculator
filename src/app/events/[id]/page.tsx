@@ -1,9 +1,10 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 import { DbSetupBanner } from "@/components/db-setup-banner";
-import { DeleteEventButton } from "@/components/event-detail-actions";
+import {
+  BackToEventsLink,
+  DeleteEventButton,
+} from "@/components/event-detail-actions";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { ReportView } from "@/components/report-view";
 import { getEventWithReport, getSetupStatus } from "@/lib/queries";
@@ -22,13 +23,7 @@ async function EventDetailContent({
   return (
     <div className="space-y-5">
       <div className="no-print">
-        <Link
-          href="/events"
-          className="inline-flex items-center gap-1.5 text-sm text-zinc-600 hover:text-zinc-900"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back to Saved Events
-        </Link>
+        <BackToEventsLink />
       </div>
       <ReportView
         report={result.report}

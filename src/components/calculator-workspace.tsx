@@ -15,7 +15,9 @@ import {
 import { generateReportAction, saveEventAction } from "@/actions/calculator";
 import type { CateringReport } from "@/lib/calculator";
 import { formatCurrency } from "@/lib/format";
+import { translateCategory, translateItemName } from "@/lib/i18n";
 import type { FoodDTO } from "@/lib/types";
+import { useLanguage } from "./language-provider";
 import { ReportView } from "./report-view";
 import { Badge, Button, Card, Input, Label, Textarea } from "./ui/primitives";
 import { ModalSheet, useFeedback } from "./ui/app-feedback";
@@ -30,6 +32,7 @@ export function CalculatorWorkspace({
   initialSelectedFoodId?: string;
 }) {
   const router = useRouter();
+  const { locale, t } = useLanguage();
   const { toast } = useFeedback();
   const [guestCount, setGuestCount] = useState("100");
   const [bufferPercent, setBufferPercent] = useState("0");
@@ -57,12 +60,17 @@ export function CalculatorWorkspace({
 
   const filteredFoods = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return foods.filter(
-      (f) =>
+    return foods.filter((f) => {
+      const taName = translateItemName(f.name, "ta", f.nameTa).toLowerCase();
+      const taCat = translateCategory(f.category, "ta").toLowerCase();
+      return (
         !q ||
         f.name.toLowerCase().includes(q) ||
-        f.category.toLowerCase().includes(q),
-    );
+        taName.includes(q) ||
+        f.category.toLowerCase().includes(q) ||
+        taCat.includes(q)
+      );
+    });
   }, [foods, search]);
 
   function toggleFood(foodId: string) {
@@ -91,8 +99,7 @@ export function CalculatorWorkspace({
       bufferPercent: Number(bufferPercent) || 0,
       foods: Array.from(selectedMap.entries()).map(([foodId, override]) => ({
         foodId,
-        guestCountOverride:
-          override.trim() !== "" ? Number(override) : null,
+        guestCountOverride: override.trim() !== "" ? Number(override) : null,
       })),
     };
   }
@@ -101,7 +108,7 @@ export function CalculatorWorkspace({
     e.preventDefault();
     setError(null);
     if (selectedMap.size === 0) {
-      setError("Please select at least one food item to calculate.");
+      setError(t.calculator.selectAtLeastOne);
       return;
     }
 
@@ -112,7 +119,6 @@ export function CalculatorWorkspace({
         return;
       }
       setReport(res.data);
-      // Scroll smoothly to report on mobile/desktop
       setTimeout(() => {
         document
           .getElementById("report-section")
@@ -136,7 +142,11 @@ export function CalculatorWorkspace({
         return;
       }
       setSaveOpen(false);
-      toast.success(`Saved "${eventTitle}".`);
+      toast.success(
+        locale === "ta"
+          ? `"${eventTitle}" சேமிக்கப்பட்டது.`
+          : `Saved "${eventTitle}".`,
+      );
       router.push(`/events/${res.data.id}`);
     });
   }
@@ -148,23 +158,23 @@ export function CalculatorWorkspace({
           <ChefHat className="h-6 w-6" />
         </div>
         <h2 className="text-base font-semibold text-zinc-900">
-          No foods available yet
+          {t.calculator.noFoodsTitle}
         </h2>
         <p className="text-sm text-zinc-500 max-w-md mx-auto">
-          Add ingredients with prices first, then create at least one food recipe to use the catering calculator.
+          {t.calculator.noFoodsDesc}
         </p>
         <div className="flex justify-center gap-3 pt-2">
           <Link
             href="/ingredients"
-            className="rounded-lg border border-[#d6d2c7] bg-white px-4 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50"
+            className="rounded-xl border border-[#d6d2c7] bg-white px-4 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50"
           >
-            Add Ingredients
+            {t.ingredients.addBtn}
           </Link>
           <Link
             href="/foods/new"
-            className="rounded-lg bg-teal-700 hover:bg-teal-800 text-white px-4 py-2 text-sm font-medium"
+            className="rounded-xl bg-teal-700 hover:bg-teal-800 text-white px-4 py-2 text-sm font-medium"
           >
-            Create Food
+            {t.foods.createBtn}
           </Link>
         </div>
       </Card>
@@ -188,13 +198,15 @@ export function CalculatorWorkspace({
               1
             </span>
             <h2 className="text-base font-semibold text-zinc-900">
-              Event Size &amp; Buffer
+              {t.calculator.step1Title}
             </h2>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-end">
             <div className="sm:col-span-5">
-              <Label htmlFor="guest-count">Number of Guests *</Label>
+              <Label htmlFor="guest-count">
+                {t.calculator.guestCountLabel}
+              </Label>
               <div className="relative">
                 <Users className="h-4 w-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <Input
@@ -213,9 +225,7 @@ export function CalculatorWorkspace({
             </div>
 
             <div className="sm:col-span-7">
-              <Label htmlFor="buffer-pct">
-                Extra Buffer / Wastage Margin (%)
-              </Label>
+              <Label htmlFor="buffer-pct">{t.calculator.bufferLabel}</Label>
               <div className="flex flex-wrap items-center gap-2">
                 <Input
                   id="buffer-pct"
@@ -235,13 +245,13 @@ export function CalculatorWorkspace({
                       key={pct}
                       type="button"
                       onClick={() => setBufferPercent(String(pct))}
-                      className={`px-3 py-2 min-h-[42px] sm:min-h-0 rounded-lg text-xs font-medium border transition-colors active:scale-95 cursor-pointer ${
+                      className={`px-3 py-2 min-h-[42px] sm:min-h-[40px] rounded-xl text-xs font-medium border transition-colors active:scale-95 cursor-pointer ${
                         active
                           ? "bg-teal-700 text-white border-teal-700"
                           : "bg-white text-zinc-700 border-[#d6d2c7] hover:bg-zinc-50"
                       }`}
                     >
-                      {pct === 0 ? "No buffer" : `+${pct}%`}
+                      {pct === 0 ? t.calculator.noBuffer : `+${pct}%`}
                     </button>
                   );
                 })}
@@ -253,15 +263,15 @@ export function CalculatorWorkspace({
         {/* Step 2: Select Foods */}
         <Card className="p-5 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className="h-6 w-6 rounded-full bg-teal-700 text-white text-xs font-bold flex items-center justify-center">
                 2
               </span>
               <h2 className="text-base font-semibold text-zinc-900">
-                Select Menu Foods
+                {t.calculator.step2Title}
               </h2>
               <Badge variant="teal" className="tabular-nums">
-                {selectedMap.size} selected
+                {selectedMap.size} {t.calculator.selectedBadge}
               </Badge>
             </div>
             <div className="flex items-center gap-2">
@@ -270,7 +280,7 @@ export function CalculatorWorkspace({
                 <Input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Filter foods..."
+                  placeholder={t.calculator.filterPlaceholder}
                   className="pl-9"
                 />
               </div>
@@ -281,7 +291,7 @@ export function CalculatorWorkspace({
                   size="sm"
                   onClick={() => setSelectedMap(new Map())}
                 >
-                  Clear
+                  {t.common.clear}
                 </Button>
               )}
             </div>
@@ -291,6 +301,7 @@ export function CalculatorWorkspace({
             {filteredFoods.map((food) => {
               const isSelected = selectedMap.has(food.id);
               const overrideVal = selectedMap.get(food.id) ?? "";
+              const displayName = translateItemName(food.name, locale, food.nameTa);
 
               return (
                 <div
@@ -313,16 +324,21 @@ export function CalculatorWorkspace({
                           : "border-zinc-300 bg-white"
                       }`}
                     >
-                      {isSelected && <Check className="h-4 w-4 sm:h-3.5 sm:w-3.5" />}
+                      {isSelected && (
+                        <Check className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                      )}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="font-medium text-sm text-zinc-900 truncate">
-                        {food.name}
+                        {displayName}
                       </div>
                       <div className="text-xs text-zinc-500 mt-0.5 flex items-center gap-2 tabular-nums">
-                        <span>{food.category}</span>
+                        <span>{translateCategory(food.category, locale)}</span>
                         <span>·</span>
-                        <span>{formatCurrency(food.costPerServing)}/guest</span>
+                        <span>
+                          {formatCurrency(food.costPerServing)}/
+                          {t.common.guest}
+                        </span>
                       </div>
                     </div>
                   </button>
@@ -330,7 +346,7 @@ export function CalculatorWorkspace({
                   {isSelected && (
                     <div className="mt-3 pt-2.5 border-t border-teal-200/70 flex items-center justify-between gap-2">
                       <span className="text-xs sm:text-[11px] text-teal-900 font-medium">
-                        Custom guests:
+                        {t.calculator.customGuests}
                       </span>
                       <Input
                         type="number"
@@ -340,7 +356,7 @@ export function CalculatorWorkspace({
                         value={overrideVal}
                         onChange={(e) => setOverride(food.id, e.target.value)}
                         placeholder={guestCount || "100"}
-                        className="w-28 sm:w-24 py-1.5 sm:py-1 text-base sm:text-xs tabular-nums min-h-[38px] sm:min-h-0"
+                        className="w-28 sm:w-24 py-1.5 sm:py-1 text-base sm:text-xs h-[38px] sm:h-[34px] tabular-nums"
                       />
                     </div>
                   )}
@@ -349,14 +365,20 @@ export function CalculatorWorkspace({
             })}
           </div>
 
-          <div className="pt-2 hidden md:flex items-center justify-between gap-3 border-t border-[#efede7]">
+          <div className="pt-3 hidden md:flex items-center justify-between gap-3 border-t border-[#efede7]">
             <p className="text-xs text-zinc-500">
-              Leave &ldquo;Custom guests&rdquo; blank to serve all{" "}
-              <strong>{guestCount || 0}</strong> guests.
+              {t.calculator.leaveBlankHint}{" "}
+              <strong>{guestCount || 0}</strong> {t.common.guests}.
             </p>
-            <Button type="submit" size="lg" disabled={isPending || selectedMap.size === 0}>
+            <Button
+              type="submit"
+              size="lg"
+              disabled={isPending || selectedMap.size === 0}
+            >
               <Calculator className="h-4 w-4" />
-              {isPending ? "Calculating..." : "Generate Report"}
+              {isPending
+                ? t.calculator.calculating
+                : t.calculator.generateReport}
             </Button>
           </div>
         </Card>
@@ -365,11 +387,15 @@ export function CalculatorWorkspace({
         <div className="md:hidden sticky bottom-[4.5rem] z-20 rounded-2xl border border-teal-200 bg-white/95 backdrop-blur p-3 shadow-lg flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="text-xs font-semibold text-zinc-900 tabular-nums">
-              {selectedMap.size} {selectedMap.size === 1 ? "food" : "foods"} selected
+              {selectedMap.size}{" "}
+              {selectedMap.size === 1 ? t.common.food : t.common.foods}{" "}
+              {t.calculator.selectedBadge}
             </div>
             <div className="text-[11px] text-zinc-500 tabular-nums">
-              {guestCount || 0} guests
-              {Number(bufferPercent) > 0 ? ` · +${bufferPercent}% buffer` : ""}
+              {guestCount || 0} {t.common.guests}
+              {Number(bufferPercent) > 0
+                ? ` · +${bufferPercent}% ${t.calculator.bufferShort}`
+                : ""}
             </div>
           </div>
           <Button
@@ -378,7 +404,9 @@ export function CalculatorWorkspace({
             className="shrink-0"
           >
             <Calculator className="h-4 w-4" />
-            {isPending ? "Calculating..." : "Calculate"}
+            {isPending
+              ? t.calculator.calculating
+              : t.calculator.calculateShort}
           </Button>
         </div>
       </form>
@@ -398,7 +426,7 @@ export function CalculatorWorkspace({
                 }}
               >
                 <BookmarkPlus className="h-4 w-4" />
-                Save Event
+                {t.report.saveEvent}
               </Button>
             }
           />
@@ -409,61 +437,61 @@ export function CalculatorWorkspace({
       <ModalSheet
         open={saveOpen}
         onClose={() => setSaveOpen(false)}
-        title="Save Catering Event"
-        subtitle="Save this menu so you can reopen, print, or export it anytime."
+        title={t.calculator.saveEventTitle}
+        subtitle={t.calculator.saveEventSubtitle}
         maxWidthClass="max-w-md"
       >
         <div className="space-y-4">
-            {saveError && (
-              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
-                {saveError}
-              </div>
-            )}
+          {saveError && (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+              {saveError}
+            </div>
+          )}
 
-            <form onSubmit={handleSaveEvent} className="space-y-4">
-              <div>
-                <Label htmlFor="ev-title">Event Name *</Label>
-                <Input
-                  id="ev-title"
-                  required
-                  autoFocus
-                  value={eventTitle}
-                  onChange={(e) => setEventTitle(e.target.value)}
-                  placeholder="e.g. Arun Wedding Reception"
-                />
-              </div>
-              <div>
-                <Label htmlFor="ev-date">Event Date (optional)</Label>
-                <Input
-                  id="ev-date"
-                  type="date"
-                  value={eventDate}
-                  onChange={(e) => setEventDate(e.target.value)}
-                />
-              </div>
-              <div>
-                <Label htmlFor="ev-notes">Notes (optional)</Label>
-                <Textarea
-                  id="ev-notes"
-                  rows={2}
-                  value={eventNotes}
-                  onChange={(e) => setEventNotes(e.target.value)}
-                  placeholder="Venue, delivery time, special instructions..."
-                />
-              </div>
-              <div className="grid grid-cols-2 sm:flex sm:justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setSaveOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={isSaving}>
-                  {isSaving ? "Saving..." : "Save Report"}
-                </Button>
-              </div>
-            </form>
+          <form onSubmit={handleSaveEvent} className="space-y-4">
+            <div>
+              <Label htmlFor="ev-title">{t.calculator.eventNameLabel}</Label>
+              <Input
+                id="ev-title"
+                required
+                autoFocus
+                value={eventTitle}
+                onChange={(e) => setEventTitle(e.target.value)}
+                placeholder={t.calculator.eventNamePlaceholder}
+              />
+            </div>
+            <div>
+              <Label htmlFor="ev-date">{t.calculator.eventDateLabel}</Label>
+              <Input
+                id="ev-date"
+                type="date"
+                value={eventDate}
+                onChange={(e) => setEventDate(e.target.value)}
+              />
+            </div>
+            <div>
+              <Label htmlFor="ev-notes">{t.calculator.eventNotesLabel}</Label>
+              <Textarea
+                id="ev-notes"
+                rows={2}
+                value={eventNotes}
+                onChange={(e) => setEventNotes(e.target.value)}
+                placeholder={t.calculator.eventNotesPlaceholder}
+              />
+            </div>
+            <div className="grid grid-cols-2 sm:flex sm:justify-end gap-2.5 pt-4 border-t border-[#efede7]">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setSaveOpen(false)}
+              >
+                {t.common.cancel}
+              </Button>
+              <Button type="submit" disabled={isSaving}>
+                {isSaving ? t.common.saving : t.calculator.saveReportBtn}
+              </Button>
+            </div>
+          </form>
         </div>
       </ModalSheet>
     </div>

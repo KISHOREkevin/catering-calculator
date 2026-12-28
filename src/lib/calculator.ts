@@ -3,6 +3,7 @@ import type { UnitType } from "@/db/schema";
 export interface CalcIngredient {
   id: string;
   name: string;
+  nameTa?: string | null;
   category: string;
   unitType: UnitType;
   purchasePrice: number;
@@ -18,6 +19,7 @@ export interface CalcFoodIngredient {
 export interface CalcFood {
   id: string;
   name: string;
+  nameTa?: string | null;
   category: string;
   defaultServings: number;
   items: CalcFoodIngredient[];
@@ -31,6 +33,7 @@ export interface SelectedFoodInput {
 export interface IngredientUsageBreakdown {
   foodId: string;
   foodName: string;
+  foodNameTa?: string | null;
   guests: number;
   rawBaseQty: number;
   finalBaseQty: number;
@@ -40,6 +43,7 @@ export interface IngredientUsageBreakdown {
 export interface ReportIngredientRow {
   ingredientId: string;
   name: string;
+  nameTa?: string | null;
   category: string;
   unitType: UnitType;
   purchasePrice: number;
@@ -56,6 +60,7 @@ export interface ReportIngredientRow {
 export interface ReportFoodSummary {
   foodId: string;
   foodName: string;
+  foodNameTa?: string | null;
   category: string;
   guests: number;
   defaultServings: number;
@@ -130,6 +135,7 @@ export function calculateCateringReport(params: {
       const breakdown: IngredientUsageBreakdown = {
         foodId: food.id,
         foodName: food.name,
+        foodNameTa: food.nameTa,
         guests: effectiveGuests,
         rawBaseQty,
         finalBaseQty,
@@ -144,6 +150,7 @@ export function calculateCateringReport(params: {
         aggregated.set(ing.id, {
           ingredientId: ing.id,
           name: ing.name,
+          nameTa: ing.nameTa,
           category: ing.category,
           unitType: ing.unitType,
           purchasePrice: ing.purchasePrice,
@@ -161,6 +168,7 @@ export function calculateCateringReport(params: {
     foodSummaries.push({
       foodId: food.id,
       foodName: food.name,
+      foodNameTa: food.nameTa,
       category: food.category,
       guests: effectiveGuests,
       defaultServings: safeServings,

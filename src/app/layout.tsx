@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Noto_Sans_Tamil } from "next/font/google";
 import { AppNav } from "@/components/app-nav";
+import { LanguageProvider } from "@/components/language-provider";
 import { PwaRegister } from "@/components/pwa-register";
 import { RouteTransition } from "@/components/route-transition";
 import { AppFeedbackProvider } from "@/components/ui/app-feedback";
@@ -15,6 +16,12 @@ const geistSans = Geist({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+});
+
+const notoTamil = Noto_Sans_Tamil({
+  variable: "--font-noto-tamil",
+  subsets: ["tamil"],
+  weight: ["400", "500", "600", "700"],
 });
 
 export const metadata: Metadata = {
@@ -52,21 +59,23 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${notoTamil.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-[#f8f7f4] text-zinc-900 overflow-x-hidden print:overflow-visible print:block">
-        <AppFeedbackProvider>
-          <AppNav />
-          <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-24 md:py-8 print:max-w-none print:p-0 print:m-0 print:block">
-            <Suspense fallback={children}>
-              <RouteTransition>{children}</RouteTransition>
-            </Suspense>
-          </main>
-          <footer className="no-print hidden md:block border-t border-[#e5e2d9] py-4 text-center text-xs text-zinc-500">
-            CaterCalc · Single-user catering quantity &amp; budget planner
-          </footer>
-          <PwaRegister />
-        </AppFeedbackProvider>
+        <LanguageProvider>
+          <AppFeedbackProvider>
+            <AppNav />
+            <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-24 md:py-8 print:max-w-none print:p-0 print:m-0 print:block">
+              <Suspense fallback={children}>
+                <RouteTransition>{children}</RouteTransition>
+              </Suspense>
+            </main>
+            <footer className="no-print hidden md:block border-t border-[#e5e2d9] py-4 text-center text-xs text-zinc-500">
+              CaterCalc · English / தமிழ்
+            </footer>
+            <PwaRegister />
+          </AppFeedbackProvider>
+        </LanguageProvider>
       </body>
     </html>
   );

@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import {
   AlertCircle,
+  Languages,
   Pencil,
   Plus,
   Search,
@@ -14,23 +15,30 @@ import {
   deleteIngredientAction,
   updateIngredientAction,
 } from "@/actions/ingredients";
+import { translateToTamilAction } from "@/actions/translate";
 import type { UnitType } from "@/db/schema";
 import { INGREDIENT_CATEGORIES } from "@/lib/constants";
 import { formatCurrency, getCurrencySymbol } from "@/lib/format";
+import {
+  formatRateLocalized,
+  getUnitTypeLabel,
+  translateCategory,
+  translateItemName,
+} from "@/lib/i18n";
 import type { IngredientDTO } from "@/lib/types";
 import {
   ALLOWED_UNITS,
-  formatRate,
   suggestInputUnit,
   toBaseUnit,
-  UNIT_TYPE_LABELS,
   type DisplayUnit,
 } from "@/lib/units";
+import { useLanguage } from "./language-provider";
 import { Badge, Button, Card, Input, Label, Select, Textarea } from "./ui/primitives";
 import { ModalSheet, useFeedback } from "./ui/app-feedback";
 
 interface FormState {
   name: string;
+  nameTa: string;
   category: string;
   unitType: UnitType;
   purchasePrice: string;
@@ -41,6 +49,7 @@ interface FormState {
 
 const DEFAULT_FORM: FormState = {
   name: "",
+  nameTa: "",
   category: "Grains & Pulses",
   unitType: "weight",
   purchasePrice: "",
@@ -54,6 +63,7 @@ export function IngredientsManager({
 }: {
   initialIngredients: IngredientDTO[];
 }) {
+  const { locale, t } = useLanguage();
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -62,8 +72,10 @@ export function IngredientsManager({
   const { confirm, toast } = useFeedback();
   const [formError, setFormError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [isTranslating, startTranslate] = useTransition();
 
   const currencySymbol = getCurrencySymbol();
+  const unitKeys: UnitType[] = ["weight", "volume", "count"];
 
   const categories = useMemo(() => {
     const set = new Set(initialIngredients.map((i) => i.category));
@@ -74,10 +86,14 @@ export function IngredientsManager({
     const q = search.trim().toLowerCase();
     return initialIngredients.filter((ing) => {
       const matchCat = categoryFilter === "ALL" || ing.category === categoryFilter;
+      const taName = translateItemName(ing.name, "ta", ing.nameTa).toLowerCase();
+      const taCat = translateCategory(ing.category, "ta").toLowerCase();
       const matchSearch =
         !q ||
         ing.name.toLowerCase().includes(q) ||
-        ing.category.toLowerCase().includes(q);
+        ing.category.toLowerCase().includes(q) ||
+        taName.includes(q) ||
+        taCat.includes(q);
       return matchCat && matchSearch;
     });
   }, [initialIngredients, search, categoryFilter]);
@@ -94,6 +110,7 @@ export function IngredientsManager({
     setEditing(ing);
     setForm({
       name: ing.name,
+      nameTa: ing.nameTa,
       category: ing.category,
       unitType: ing.unitType,
       purchasePrice: String(ing.purchasePrice),
@@ -121,13 +138,19 @@ export function IngredientsManager({
     if (!price || !qty || price < 0 || qty <= 0) return null;
     const base = toBaseUnit(qty, form.purchaseUnit);
     if (form.unitType === "weight") {
-      return `${formatCurrency((price / base) * 100)} / 100 g · ${formatCurrency(price / base)} / g`;
+      return locale === "ta"
+        ? `${formatCurrency((price / base) * 100)} / 100 கிராம் · ${formatCurrency(price / base)} / கிராம்`
+        : `${formatCurrency((price / base) * 100)} / 100 g · ${formatCurrency(price / base)} / g`;
     }
     if (form.unitType === "volume") {
-      return `${formatCurrency((price / base) * 100)} / 100 ml · ${formatCurrency(price / base)} / ml`;
+      return locale === "ta"
+        ? `${formatCurrency((price / base) * 100)} / 100 மி.லி · ${formatCurrency(price / base)} / மி.லி`
+        : `${formatCurrency((price / base) * 100)} / 100 ml · ${formatCurrency(price / base)} / ml`;
     }
-    return `${formatCurrency(price / base)} / piece`;
-  }, [form.purchasePrice, form.purchaseQuantity, form.purchaseUnit, form.unitType]);
+    return locale === "ta"
+      ? `${formatCurrency(price / base)} / எண்`
+      : `${formatCurrency(price / base)} / piece`;
+  }, [form.purchasePrice, form.purchaseQuantity, form.purchaseUnit, form.unitType, locale]);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -135,6 +158,7 @@ export function IngredientsManager({
     startTransition(async () => {
       const payload = {
         name: form.name,
+        nameTa: form.nameTa,
         category: form.category,
         unitType: form.unitType,
         purchasePrice: Number(form.purchasePrice),
@@ -154,20 +178,41 @@ export function IngredientsManager({
       setDialogOpen(false);
       toast.success(
         editing
-          ? `Updated "${form.name}". Reports reflect the new price.`
-          : `Added "${form.name}".`,
+          ? locale === "ta"
+            ? `"${form.name}" புதுப்பிக்கப்பட்டது.`
+            : `Updated "${form.name}". Reports reflect the new price.`
+          : locale === "ta"
+            ? `"${form.name}" சேர்க்கப்பட்டது.`
+            : `Added "${form.name}".`,
       );
     });
   }
 
+  function handleAutoTranslate() {
+    if (!form.name.trim()) {
+      toast.info(t.ingredients.translateEnterFirst);
+      return;
+    }
+    startTranslate(async () => {
+      const res = await translateToTamilAction(form.name);
+      if (!res.ok) {
+        toast.error(t.ingredients.translateFailed);
+        return;
+      }
+      setForm((prev) => ({ ...prev, nameTa: res.data.translated }));
+    });
+  }
+
   async function handleDelete(ing: IngredientDTO) {
+    const displayName = translateItemName(ing.name, locale, ing.nameTa);
     const ok = await confirm({
-      title: `Delete "${ing.name}"?`,
+      title: `${t.ingredients.deleteTitle} "${displayName}"?`,
       description:
         ing.usedInFoodCount > 0
-          ? `This ingredient is currently used in ${ing.usedInFoodCount} food(s) and cannot be removed until taken out of those recipes.`
-          : "This ingredient and its market price will be permanently removed.",
-      confirmLabel: "Delete",
+          ? t.ingredients.deleteInUse
+          : t.ingredients.deletePermanent,
+      confirmLabel: t.common.delete,
+      cancelLabel: t.common.cancel,
       tone: "danger",
     });
     if (!ok) return;
@@ -178,13 +223,16 @@ export function IngredientsManager({
         toast.error(res.error);
         return;
       }
-      toast.success(`Deleted "${ing.name}".`);
+      toast.success(
+        locale === "ta"
+          ? `"${displayName}" நீக்கப்பட்டது.`
+          : `Deleted "${displayName}".`,
+      );
     });
   }
 
   return (
     <div className="space-y-5">
-
       {/* Toolbar */}
       <Card className="p-4 flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
         <div className="flex flex-col sm:flex-row gap-3 flex-1">
@@ -193,26 +241,28 @@ export function IngredientsManager({
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search ingredients..."
+              placeholder={t.ingredients.searchPlaceholder}
               className="pl-9"
             />
           </div>
           <Select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="sm:w-52"
+            className="sm:w-56"
           >
-            <option value="ALL">All categories ({initialIngredients.length})</option>
+            <option value="ALL">
+              {t.common.allCategories} ({initialIngredients.length})
+            </option>
             {categories.map((cat) => (
               <option key={cat} value={cat}>
-                {cat}
+                {translateCategory(cat, locale)}
               </option>
             ))}
           </Select>
         </div>
         <Button onClick={openCreate}>
           <Plus className="h-4 w-4" />
-          Add Ingredient
+          {t.ingredients.addBtn}
         </Button>
       </Card>
 
@@ -225,18 +275,18 @@ export function IngredientsManager({
             </div>
             <div className="font-medium text-zinc-800">
               {initialIngredients.length === 0
-                ? "No ingredients added yet"
-                : "No ingredients match your search"}
+                ? t.ingredients.emptyTitle
+                : t.ingredients.noMatchTitle}
             </div>
             <p className="text-sm text-zinc-500 max-w-sm mx-auto">
               {initialIngredients.length === 0
-                ? "Add items like Rice, Chicken, Oil, or Spices along with their market price (e.g. ₹120 per 1 kg)."
-                : "Try clearing the search term or picking a different category."}
+                ? t.ingredients.emptyDesc
+                : t.ingredients.noMatchDesc}
             </p>
             {initialIngredients.length === 0 && (
               <Button onClick={openCreate} className="mt-2">
                 <Plus className="h-4 w-4" />
-                Add your first ingredient
+                {t.ingredients.addFirstBtn}
               </Button>
             )}
           </div>
@@ -248,35 +298,50 @@ export function IngredientsManager({
                 const perBase = ing.purchasePrice / ing.purchaseQuantity;
                 const unitCostLabel =
                   ing.unitType === "weight"
-                    ? `${formatCurrency(perBase * 100)} / 100 g`
+                    ? locale === "ta"
+                      ? `${formatCurrency(perBase * 100)} / 100 கிராம்`
+                      : `${formatCurrency(perBase * 100)} / 100 g`
                     : ing.unitType === "volume"
-                      ? `${formatCurrency(perBase * 100)} / 100 ml`
-                      : `${formatCurrency(perBase)} / pc`;
+                      ? locale === "ta"
+                        ? `${formatCurrency(perBase * 100)} / 100 மி.லி`
+                        : `${formatCurrency(perBase * 100)} / 100 ml`
+                      : locale === "ta"
+                        ? `${formatCurrency(perBase)} / எண்`
+                        : `${formatCurrency(perBase)} / pc`;
 
+                const displayName = translateItemName(ing.name, locale, ing.nameTa);
                 return (
                   <div key={ing.id} className="p-4 space-y-3">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="font-semibold text-zinc-900">
-                          {ing.name}
+                          {displayName}
                         </div>
+                        {locale === "ta" && displayName !== ing.name && (
+                          <div className="text-[11px] text-zinc-400">
+                            {ing.name}
+                          </div>
+                        )}
                         <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                          <Badge>{ing.category}</Badge>
+                          <Badge>{translateCategory(ing.category, locale)}</Badge>
                           {ing.usedInFoodCount > 0 && (
                             <Badge variant="teal">
                               {ing.usedInFoodCount}{" "}
-                              {ing.usedInFoodCount === 1 ? "food" : "foods"}
+                              {ing.usedInFoodCount === 1
+                                ? t.common.food
+                                : t.common.foods}
                             </Badge>
                           )}
                         </div>
                       </div>
                       <div className="text-right shrink-0">
                         <div className="font-bold text-zinc-900 tabular-nums text-sm">
-                          {formatRate(
+                          {formatRateLocalized(
                             ing.purchasePrice,
                             ing.purchaseQuantity,
                             ing.unitType,
                             formatCurrency,
+                            locale,
                           )}
                         </div>
                         <div className="text-[11px] text-zinc-500 tabular-nums mt-0.5">
@@ -299,7 +364,7 @@ export function IngredientsManager({
                         className="w-full"
                       >
                         <Pencil className="h-3.5 w-3.5" />
-                        Edit Price
+                        {t.ingredients.editPrice}
                       </Button>
                       <Button
                         variant="danger"
@@ -309,7 +374,7 @@ export function IngredientsManager({
                         className="w-full"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
-                        Delete
+                        {t.common.delete}
                       </Button>
                     </div>
                   </div>
@@ -322,12 +387,12 @@ export function IngredientsManager({
               <table className="w-full text-sm text-left">
                 <thead>
                   <tr className="border-b border-[#e5e2d9] bg-zinc-50/70 text-xs font-semibold text-zinc-600 uppercase tracking-wide">
-                    <th className="px-4 py-3">Ingredient</th>
-                    <th className="px-4 py-3">Category</th>
-                    <th className="px-4 py-3">Market Rate</th>
-                    <th className="px-4 py-3">Unit Cost</th>
-                    <th className="px-4 py-3">Used In</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
+                    <th className="px-4 py-3">{t.ingredients.colIngredient}</th>
+                    <th className="px-4 py-3">{t.ingredients.colCategory}</th>
+                    <th className="px-4 py-3">{t.ingredients.colMarketRate}</th>
+                    <th className="px-4 py-3">{t.ingredients.colUnitCost}</th>
+                    <th className="px-4 py-3">{t.ingredients.colUsedIn}</th>
+                    <th className="px-4 py-3 text-right">{t.ingredients.colActions}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#efede7]">
@@ -335,11 +400,18 @@ export function IngredientsManager({
                     const perBase = ing.purchasePrice / ing.purchaseQuantity;
                     const unitCostLabel =
                       ing.unitType === "weight"
-                        ? `${formatCurrency(perBase * 100)} / 100 g`
+                        ? locale === "ta"
+                          ? `${formatCurrency(perBase * 100)} / 100 கிராம்`
+                          : `${formatCurrency(perBase * 100)} / 100 g`
                         : ing.unitType === "volume"
-                          ? `${formatCurrency(perBase * 100)} / 100 ml`
-                          : `${formatCurrency(perBase)} / pc`;
+                          ? locale === "ta"
+                            ? `${formatCurrency(perBase * 100)} / 100 மி.லி`
+                            : `${formatCurrency(perBase * 100)} / 100 ml`
+                          : locale === "ta"
+                            ? `${formatCurrency(perBase)} / எண்`
+                            : `${formatCurrency(perBase)} / pc`;
 
+                    const displayName = translateItemName(ing.name, locale, ing.nameTa);
                     return (
                       <tr
                         key={ing.id}
@@ -347,8 +419,13 @@ export function IngredientsManager({
                       >
                         <td className="px-4 py-3.5">
                           <div className="font-medium text-zinc-900">
-                            {ing.name}
+                            {displayName}
                           </div>
+                          {locale === "ta" && displayName !== ing.name && (
+                            <div className="text-[11px] text-zinc-400">
+                              {ing.name}
+                            </div>
+                          )}
                           {ing.notes && (
                             <div className="text-xs text-zinc-500 mt-0.5 line-clamp-1">
                               {ing.notes}
@@ -356,14 +433,15 @@ export function IngredientsManager({
                           )}
                         </td>
                         <td className="px-4 py-3.5">
-                          <Badge>{ing.category}</Badge>
+                          <Badge>{translateCategory(ing.category, locale)}</Badge>
                         </td>
                         <td className="px-4 py-3.5 font-medium tabular-nums text-zinc-900">
-                          {formatRate(
+                          {formatRateLocalized(
                             ing.purchasePrice,
                             ing.purchaseQuantity,
                             ing.unitType,
                             formatCurrency,
+                            locale,
                           )}
                         </td>
                         <td className="px-4 py-3.5 text-zinc-500 tabular-nums">
@@ -373,10 +451,14 @@ export function IngredientsManager({
                           {ing.usedInFoodCount > 0 ? (
                             <Badge variant="teal">
                               {ing.usedInFoodCount}{" "}
-                              {ing.usedInFoodCount === 1 ? "food" : "foods"}
+                              {ing.usedInFoodCount === 1
+                                ? t.common.food
+                                : t.common.foods}
                             </Badge>
                           ) : (
-                            <span className="text-xs text-zinc-400">Unused</span>
+                            <span className="text-xs text-zinc-400">
+                              {t.ingredients.unused}
+                            </span>
                           )}
                         </td>
                         <td className="px-4 py-3.5 text-right whitespace-nowrap">
@@ -385,10 +467,10 @@ export function IngredientsManager({
                               variant="ghost"
                               size="sm"
                               onClick={() => openEdit(ing)}
-                              aria-label={`Edit ${ing.name}`}
+                              aria-label={`${t.common.edit} ${ing.name}`}
                             >
                               <Pencil className="h-3.5 w-3.5" />
-                              Edit
+                              {t.common.edit}
                             </Button>
                             <Button
                               variant="ghost"
@@ -396,7 +478,7 @@ export function IngredientsManager({
                               disabled={isPending}
                               onClick={() => handleDelete(ing)}
                               className="text-red-600 hover:bg-red-50 hover:text-red-700"
-                              aria-label={`Delete ${ing.name}`}
+                              aria-label={`${t.common.delete} ${ing.name}`}
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </Button>
@@ -416,79 +498,124 @@ export function IngredientsManager({
       <ModalSheet
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
-        title={editing ? "Edit Ingredient" : "Add Ingredient"}
-        subtitle="Enter the market price for the pack size you normally buy."
+        title={
+          editing ? t.ingredients.modalEditTitle : t.ingredients.modalAddTitle
+        }
+        subtitle={t.ingredients.modalSubtitle}
       >
         <div className="space-y-4">
-            {formError && (
-              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 shrink-0" />
-                {formError}
-              </div>
-            )}
+          {formError && (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              {formError}
+            </div>
+          )}
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <Label htmlFor="ing-name">{t.ingredients.nameLabel}</Label>
+              <Input
+                id="ing-name"
+                required
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder={t.ingredients.namePlaceholder}
+                autoFocus
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <Label htmlFor="ing-name-ta" className="mb-0">
+                  {t.ingredients.nameTaLabel}
+                </Label>
+                <button
+                  type="button"
+                  disabled={isTranslating || !form.name.trim()}
+                  onClick={handleAutoTranslate}
+                  className="inline-flex items-center gap-1 rounded-lg bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2.5 py-1 text-[11px] font-semibold text-teal-800 transition-colors disabled:opacity-45 cursor-pointer"
+                >
+                  <Languages className="h-3 w-3" />
+                  {isTranslating
+                    ? t.ingredients.translating
+                    : t.ingredients.autoTranslateBtn}
+                </button>
+              </div>
+              <Input
+                id="ing-name-ta"
+                value={form.nameTa}
+                onChange={(e) => setForm({ ...form, nameTa: e.target.value })}
+                placeholder={t.ingredients.nameTaPlaceholder}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <Label htmlFor="ing-name">Ingredient Name *</Label>
-                <Input
-                  id="ing-name"
-                  required
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="e.g. Basmati Rice"
-                  autoFocus
-                />
+                <Label htmlFor="ing-category">
+                  {t.ingredients.categoryLabel}
+                </Label>
+                <Select
+                  id="ing-category"
+                  value={form.category}
+                  onChange={(e) =>
+                    setForm({ ...form, category: e.target.value })
+                  }
+                >
+                  {INGREDIENT_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {translateCategory(cat, locale)}
+                    </option>
+                  ))}
+                </Select>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="ing-category">Category *</Label>
-                  <Select
-                    id="ing-category"
-                    value={form.category}
-                    onChange={(e) =>
-                      setForm({ ...form, category: e.target.value })
-                    }
-                  >
-                    {INGREDIENT_CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-
-                <div>
-                  <Label htmlFor="ing-unit-type">Measured By *</Label>
-                  <Select
-                    id="ing-unit-type"
-                    value={form.unitType}
-                    disabled={Boolean(editing && editing.usedInFoodCount > 0)}
-                    onChange={(e) =>
-                      handleUnitTypeChange(e.target.value as UnitType)
-                    }
-                  >
-                    {Object.entries(UNIT_TYPE_LABELS).map(([key, label]) => (
-                      <option key={key} value={key}>
-                        {label}
-                      </option>
-                    ))}
-                  </Select>
-                  {editing && editing.usedInFoodCount > 0 && (
-                    <p className="text-[11px] text-amber-700 mt-1">
-                      Locked because used in {editing.usedInFoodCount} food(s).
-                    </p>
-                  )}
-                </div>
+              <div>
+                <Label htmlFor="ing-unit-type">
+                  {t.ingredients.measuredByLabel}
+                </Label>
+                <Select
+                  id="ing-unit-type"
+                  value={form.unitType}
+                  disabled={Boolean(editing && editing.usedInFoodCount > 0)}
+                  onChange={(e) =>
+                    handleUnitTypeChange(e.target.value as UnitType)
+                  }
+                >
+                  {unitKeys.map((key) => (
+                    <option key={key} value={key}>
+                      {getUnitTypeLabel(key, locale)}
+                    </option>
+                  ))}
+                </Select>
+                {editing && editing.usedInFoodCount > 0 && (
+                  <p className="text-[11px] text-amber-700 mt-1">
+                    {t.ingredients.lockedNote} {editing.usedInFoodCount}{" "}
+                    {editing.usedInFoodCount === 1
+                      ? t.common.food
+                      : t.common.foods}
+                    .
+                  </p>
+                )}
               </div>
+            </div>
 
-              <div className="rounded-xl bg-zinc-50 border border-[#e5e2d9] p-4 space-y-3">
-                <div className="text-xs font-medium text-zinc-700">
-                  Purchase Rate (e.g. {currencySymbol}120 for 1 kg)
-                </div>
-                <div className="grid grid-cols-12 gap-2.5 items-end">
-                  <div className="col-span-5">
-                    <Label htmlFor="ing-price">Price ({currencySymbol}) *</Label>
+            <div className="rounded-xl bg-zinc-50/90 border border-[#e5e2d9] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-zinc-800">
+                  {t.ingredients.purchaseRateTitle}
+                </span>
+                <span className="text-[11px] text-zinc-500">
+                  {t.ingredients.purchaseRateExample} {currencySymbol}120 / 1{" "}
+                  {locale === "ta" ? "கிலோ" : "kg"}
+                </span>
+              </div>
+              <div className="grid grid-cols-12 gap-3 items-start">
+                <div className="col-span-5">
+                  <Label htmlFor="ing-price">{t.ingredients.priceLabel}</Label>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-medium text-zinc-500">
+                      {currencySymbol}
+                    </span>
                     <Input
                       id="ing-price"
                       type="number"
@@ -501,79 +628,88 @@ export function IngredientsManager({
                         setForm({ ...form, purchasePrice: e.target.value })
                       }
                       placeholder="120"
+                      className="pl-7 tabular-nums"
                     />
-                  </div>
-                  <div className="col-span-4">
-                    <Label htmlFor="ing-qty">Per Quantity *</Label>
-                    <Input
-                      id="ing-qty"
-                      type="number"
-                      inputMode="decimal"
-                      step="0.001"
-                      min="0.001"
-                      required
-                      value={form.purchaseQuantity}
-                      onChange={(e) =>
-                        setForm({ ...form, purchaseQuantity: e.target.value })
-                      }
-                      placeholder="1"
-                    />
-                  </div>
-                  <div className="col-span-3">
-                    <Label htmlFor="ing-unit">Unit</Label>
-                    <Select
-                      id="ing-unit"
-                      value={form.purchaseUnit}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          purchaseUnit: e.target.value as DisplayUnit,
-                        })
-                      }
-                    >
-                      {ALLOWED_UNITS[form.unitType].map((u) => (
-                        <option key={u} value={u}>
-                          {u}
-                        </option>
-                      ))}
-                    </Select>
                   </div>
                 </div>
-                {liveUnitCostPreview && (
-                  <p className="text-xs text-teal-800 font-medium tabular-nums">
-                    Calculated rate: {liveUnitCostPreview}
-                  </p>
+                <div className="col-span-4">
+                  <Label htmlFor="ing-qty">{t.ingredients.perQtyLabel}</Label>
+                  <Input
+                    id="ing-qty"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.001"
+                    min="0.001"
+                    required
+                    value={form.purchaseQuantity}
+                    onChange={(e) =>
+                      setForm({ ...form, purchaseQuantity: e.target.value })
+                    }
+                    placeholder="1"
+                    className="tabular-nums"
+                  />
+                </div>
+                <div className="col-span-3">
+                  <Label htmlFor="ing-unit">{t.ingredients.unitLabel}</Label>
+                  <Select
+                    id="ing-unit"
+                    value={form.purchaseUnit}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        purchaseUnit: e.target.value as DisplayUnit,
+                      })
+                    }
+                  >
+                    {ALLOWED_UNITS[form.unitType].map((u) => (
+                      <option key={u} value={u}>
+                        {u}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              </div>
+              <div className="min-h-[28px] flex items-center">
+                {liveUnitCostPreview ? (
+                  <div className="inline-flex items-center rounded-lg bg-teal-50 border border-teal-100 px-2.5 py-1 text-xs text-teal-800 font-medium tabular-nums">
+                    {t.ingredients.calcRatePrefix} {liveUnitCostPreview}
+                  </div>
+                ) : (
+                  <span className="text-[11px] text-zinc-400">
+                    {t.ingredients.calcRateHint}
+                  </span>
                 )}
               </div>
+            </div>
 
-              <div>
-                <Label htmlFor="ing-notes">Notes (optional)</Label>
-                <Textarea
-                  id="ing-notes"
-                  rows={2}
-                  value={form.notes}
-                  onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                  placeholder="Preferred brand, wholesale vendor, quality note..."
-                />
-              </div>
+            <div>
+              <Label htmlFor="ing-notes">{t.ingredients.notesLabel}</Label>
+              <Textarea
+                id="ing-notes"
+                rows={2}
+                value={form.notes}
+                onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                placeholder={t.ingredients.notesPlaceholder}
+              />
+            </div>
 
-              <div className="grid grid-cols-2 sm:flex sm:justify-end gap-2 pt-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setDialogOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={isPending}>
-                  {isPending
-                    ? "Saving..."
-                    : editing
-                      ? "Save Changes"
-                      : "Add Ingredient"}
-                </Button>
-              </div>
-            </form>
+            <div className="grid grid-cols-2 sm:flex sm:justify-end gap-2.5 pt-4 border-t border-[#efede7]">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setDialogOpen(false)}
+              >
+                {t.common.cancel}
+              </Button>
+              <Button type="submit" disabled={isPending}>
+                {isPending
+                  ? t.common.saving
+                  : editing
+                    ? t.ingredients.saveChanges
+                    : t.ingredients.addBtn}
+              </Button>
+            </div>
+          </form>
         </div>
       </ModalSheet>
     </div>

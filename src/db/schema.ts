@@ -16,6 +16,7 @@ export type UnitType = (typeof unitTypeValues)[number];
 export const ingredients = pgTable("ingredients", {
   id: uuid("id").defaultRandom().primaryKey(),
   name: text("name").notNull().unique(),
+  nameTa: text("name_ta"),
   category: text("category").notNull().default("General"),
   unitType: text("unit_type", { enum: unitTypeValues }).notNull(),
   purchasePrice: numeric("purchase_price", { precision: 12, scale: 2 }).notNull(),
@@ -32,6 +33,7 @@ export const ingredients = pgTable("ingredients", {
 export const foods = pgTable("foods", {
   id: uuid("id").defaultRandom().primaryKey(),
   name: text("name").notNull().unique(),
+  nameTa: text("name_ta"),
   category: text("category").notNull().default("Main Course"),
   description: text("description"),
   defaultServings: integer("default_servings").notNull().default(1),

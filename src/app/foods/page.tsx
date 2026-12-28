@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { DbSetupBanner } from "@/components/db-setup-banner";
 import { FoodsList } from "@/components/foods-list";
+import { PageHeading } from "@/components/page-heading";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { getFoodsWithIngredients, getSetupStatus } from "@/lib/queries";
 
@@ -14,14 +15,11 @@ async function FoodsContent() {
 export default function FoodsPage() {
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-zinc-900">
-          Foods &amp; Recipes
-        </h1>
-        <p className="text-sm text-zinc-600 mt-1">
-          Build dishes by choosing ingredients and quantities. Each card shows your live cost per guest.
-        </p>
-      </div>
+      <PageHeading
+        section="foods"
+        titleKey="pageTitle"
+        subtitleKey="pageSubtitle"
+      />
       <Suspense fallback={<PageSkeleton rows={4} />}>
         <FoodsContent />
       </Suspense>

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { CalculatorWorkspace } from "@/components/calculator-workspace";
 import { DbSetupBanner } from "@/components/db-setup-banner";
+import { PageHeading } from "@/components/page-heading";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { getFoodsWithIngredients, getSetupStatus } from "@/lib/queries";
 
@@ -27,14 +28,12 @@ export default function CalculatorPage({
 }) {
   return (
     <div className="space-y-6">
-      <div className="no-print">
-        <h1 className="text-2xl font-bold tracking-tight text-zinc-900">
-          Catering Calculator
-        </h1>
-        <p className="text-sm text-zinc-600 mt-1">
-          Enter guest count, select foods, and generate a combined shopping list showing exact grams, quantities, and total cost.
-        </p>
-      </div>
+      <PageHeading
+        section="calculator"
+        titleKey="pageTitle"
+        subtitleKey="pageSubtitle"
+        className="no-print"
+      />
       <Suspense fallback={<PageSkeleton rows={5} />}>
         <CalculatorContent searchParams={searchParams} />
       </Suspense>

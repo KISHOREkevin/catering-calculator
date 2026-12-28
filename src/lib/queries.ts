@@ -85,6 +85,7 @@ export async function getIngredients(): Promise<IngredientDTO[]> {
   return rows.map((r) => ({
     id: r.id,
     name: r.name,
+    nameTa: r.nameTa ?? "",
     category: r.category,
     unitType: r.unitType,
     purchasePrice: Number(r.purchasePrice),
@@ -108,6 +109,7 @@ export async function getFoodsWithIngredients(): Promise<FoodDTO[]> {
         quantityPerBatch: foodIngredients.quantityPerBatch,
         ingredientId: ingredients.id,
         ingredientName: ingredients.name,
+        ingredientNameTa: ingredients.nameTa,
         category: ingredients.category,
         unitType: ingredients.unitType,
         purchasePrice: ingredients.purchasePrice,
@@ -124,6 +126,7 @@ export async function getFoodsWithIngredients(): Promise<FoodDTO[]> {
     list.push({
       ingredientId: j.ingredientId,
       ingredientName: j.ingredientName,
+      ingredientNameTa: j.ingredientNameTa ?? "",
       category: j.category,
       unitType: j.unitType,
       quantityPerBatch: Number(j.quantityPerBatch),
@@ -139,6 +142,7 @@ export async function getFoodsWithIngredients(): Promise<FoodDTO[]> {
     return {
       id: f.id,
       name: f.name,
+      nameTa: f.nameTa ?? "",
       category: f.category,
       description: f.description ?? "",
       defaultServings: f.defaultServings,
@@ -166,6 +170,7 @@ export async function getFoodById(id: string): Promise<FoodDTO | null> {
       quantityPerBatch: foodIngredients.quantityPerBatch,
       ingredientId: ingredients.id,
       ingredientName: ingredients.name,
+      ingredientNameTa: ingredients.nameTa,
       category: ingredients.category,
       unitType: ingredients.unitType,
       purchasePrice: ingredients.purchasePrice,
@@ -179,6 +184,7 @@ export async function getFoodById(id: string): Promise<FoodDTO | null> {
   const items = joinRows.map((j) => ({
     ingredientId: j.ingredientId,
     ingredientName: j.ingredientName,
+    ingredientNameTa: j.ingredientNameTa ?? "",
     category: j.category,
     unitType: j.unitType,
     quantityPerBatch: Number(j.quantityPerBatch),
@@ -190,6 +196,7 @@ export async function getFoodById(id: string): Promise<FoodDTO | null> {
   return {
     id: foodRow.id,
     name: foodRow.name,
+    nameTa: foodRow.nameTa ?? "",
     category: foodRow.category,
     description: foodRow.description ?? "",
     defaultServings: foodRow.defaultServings,
@@ -200,12 +207,19 @@ export async function getFoodById(id: string): Promise<FoodDTO | null> {
 }
 
 export function toCalcFood(
-  food: { id: string; name: string; category: string; defaultServings: number },
+  food: {
+    id: string;
+    name: string;
+    nameTa?: string | null;
+    category: string;
+    defaultServings: number;
+  },
   items: FoodDTO["items"],
 ): CalcFood {
   return {
     id: food.id,
     name: food.name,
+    nameTa: food.nameTa ?? "",
     category: food.category,
     defaultServings: food.defaultServings,
     items: items.map((i) => ({
@@ -214,6 +228,7 @@ export function toCalcFood(
       ingredient: {
         id: i.ingredientId,
         name: i.ingredientName,
+        nameTa: i.ingredientNameTa ?? "",
         category: i.category,
         unitType: i.unitType,
         purchasePrice: i.purchasePrice,
