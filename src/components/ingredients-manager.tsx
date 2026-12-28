@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import {
   AlertCircle,
   Languages,
+  Loader2,
   Pencil,
   Plus,
   Search,
@@ -205,29 +206,29 @@ export function IngredientsManager({
 
   async function handleDelete(ing: IngredientDTO) {
     const displayName = translateItemName(ing.name, locale, ing.nameTa);
-    const ok = await confirm({
+    await confirm({
       title: `${t.ingredients.deleteTitle} "${displayName}"?`,
       description:
         ing.usedInFoodCount > 0
           ? t.ingredients.deleteInUse
           : t.ingredients.deletePermanent,
       confirmLabel: t.common.delete,
+      loadingLabel: locale === "ta" ? "நீக்கப்படுகிறது..." : "Deleting...",
       cancelLabel: t.common.cancel,
       tone: "danger",
-    });
-    if (!ok) return;
-
-    startTransition(async () => {
-      const res = await deleteIngredientAction(ing.id);
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
-      }
-      toast.success(
-        locale === "ta"
-          ? `"${displayName}" நீக்கப்பட்டது.`
-          : `Deleted "${displayName}".`,
-      );
+      onConfirm: async () => {
+        const res = await deleteIngredientAction(ing.id);
+        if (!res.ok) {
+          toast.error(res.error);
+          return false;
+        }
+        toast.success(
+          locale === "ta"
+            ? `"${displayName}" நீக்கப்பட்டது.`
+            : `Deleted "${displayName}".`,
+        );
+        return true;
+      },
     });
   }
 
@@ -535,7 +536,11 @@ export function IngredientsManager({
                   onClick={handleAutoTranslate}
                   className="inline-flex items-center gap-1 rounded-lg bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2.5 py-1 text-[11px] font-semibold text-teal-800 transition-colors disabled:opacity-45 cursor-pointer"
                 >
-                  <Languages className="h-3 w-3" />
+                  {isTranslating ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Languages className="h-3 w-3" />
+                  )}
                   {isTranslating
                     ? t.ingredients.translating
                     : t.ingredients.autoTranslateBtn}
@@ -701,7 +706,7 @@ export function IngredientsManager({
               >
                 {t.common.cancel}
               </Button>
-              <Button type="submit" disabled={isPending}>
+              <Button type="submit" loading={isPending}>
                 {isPending
                   ? t.common.saving
                   : editing

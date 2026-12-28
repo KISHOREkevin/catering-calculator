@@ -75,8 +75,14 @@ export interface ConfirmOptions {
   title: string;
   description?: string;
   confirmLabel?: string;
+  loadingLabel?: string;
   cancelLabel?: string;
   tone?: "danger" | "primary";
+  /**
+   * Optional async handler run inside the modal before closing.
+   * Shows a live spinner and blocks Cancel/Escape until complete.
+   */
+  onConfirm?: () => Promise<boolean | void>;
 }
 
 type ToastTone = "success" | "error" | "info";
@@ -100,6 +106,7 @@ const FeedbackContext = createContext<FeedbackContextValue | null>(null);
 
 export function AppFeedbackProvider({ children }: { children: ReactNode }) {
   const [confirmState, setConfirmState] = useState<ConfirmOptions | null>(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
   const resolverRef = useRef<((value: boolean) => void) | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastIdRef = useRef(0);
@@ -107,16 +114,38 @@ export function AppFeedbackProvider({ children }: { children: ReactNode }) {
   const confirm = useCallback((options: ConfirmOptions) => {
     return new Promise<boolean>((resolve) => {
       resolverRef.current = resolve;
+      setConfirmLoading(false);
       setConfirmState(options);
     });
   }, []);
 
-  const settleConfirm = useCallback((result: boolean) => {
-    const resolve = resolverRef.current;
-    resolverRef.current = null;
-    setConfirmState(null);
-    if (resolve) resolve(result);
-  }, []);
+  const settleConfirm = useCallback(
+    async (result: boolean) => {
+      if (!confirmState) return;
+      if (result && confirmState.onConfirm) {
+        if (confirmLoading) return;
+        setConfirmLoading(true);
+        try {
+          const outcome = await confirmState.onConfirm();
+          const resolve = resolverRef.current;
+          resolverRef.current = null;
+          setConfirmLoading(false);
+          setConfirmState(null);
+          if (resolve) resolve(outcome !== false);
+        } catch {
+          setConfirmLoading(false);
+        }
+        return;
+      }
+
+      if (confirmLoading) return;
+      const resolve = resolverRef.current;
+      resolverRef.current = null;
+      setConfirmState(null);
+      if (resolve) resolve(result);
+    },
+    [confirmState, confirmLoading],
+  );
 
   const pushToast = useCallback((tone: ToastTone, message: string) => {
     const id = ++toastIdRef.current;
@@ -207,7 +236,9 @@ export function AppFeedbackProvider({ children }: { children: ReactNode }) {
             className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center sm:p-6"
           >
             <div
-              onClick={() => settleConfirm(false)}
+              onClick={() => {
+                if (!confirmLoading) void settleConfirm(false);
+              }}
               className="animate-backdrop-fade fixed inset-0 bg-zinc-950/50 backdrop-blur-[3px]"
             />
             <div className="animate-sheet-up relative z-10 w-full max-w-[420px] overflow-hidden rounded-t-3xl rounded-b-none sm:rounded-2xl bg-white shadow-2xl border border-[#e5e2d9] safe-pb">
@@ -247,9 +278,10 @@ export function AppFeedbackProvider({ children }: { children: ReactNode }) {
                   </div>
                   <button
                     type="button"
-                    onClick={() => settleConfirm(false)}
+                    disabled={confirmLoading}
+                    onClick={() => void settleConfirm(false)}
                     aria-label="Close"
-                    className="p-1.5 -mr-1.5 -mt-1.5 rounded-full text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer shrink-0"
+                    className="p-1.5 -mr-1.5 -mt-1.5 rounded-full text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <X className="h-4.5 w-4.5" />
                   </button>
@@ -260,7 +292,8 @@ export function AppFeedbackProvider({ children }: { children: ReactNode }) {
                 <Button
                   type="button"
                   variant="secondary"
-                  onClick={() => settleConfirm(false)}
+                  disabled={confirmLoading}
+                  onClick={() => void settleConfirm(false)}
                   autoFocus
                   className="w-full sm:w-auto sm:min-w-[88px]"
                 >
@@ -268,18 +301,21 @@ export function AppFeedbackProvider({ children }: { children: ReactNode }) {
                 </Button>
                 <Button
                   type="button"
+                  loading={confirmLoading}
                   variant={
                     confirmState.tone === "danger" ? "danger" : "primary"
                   }
-                  onClick={() => settleConfirm(true)}
+                  onClick={() => void settleConfirm(true)}
                   className={cn(
-                    "w-full sm:w-auto sm:min-w-[88px] shadow-sm",
+                    "w-full sm:w-auto sm:min-w-[100px] shadow-sm",
                     confirmState.tone === "danger" &&
                       "bg-red-600 text-white border-red-600 hover:bg-red-700",
                   )}
                 >
-                  {confirmState.confirmLabel ??
-                    (confirmState.tone === "danger" ? "Delete" : "Confirm")}
+                  {confirmLoading
+                    ? (confirmState.loadingLabel ?? "Processing...")
+                    : (confirmState.confirmLabel ??
+                      (confirmState.tone === "danger" ? "Delete" : "Confirm"))}
                 </Button>
               </div>
             </div>

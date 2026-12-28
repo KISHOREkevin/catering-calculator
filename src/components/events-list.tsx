@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useTransition } from "react";
 import {
   ArrowRight,
   CalendarCheck2,
@@ -23,29 +22,28 @@ export function EventsList({
 }) {
   const { locale, t } = useLanguage();
   const { confirm, toast } = useFeedback();
-  const [isPending, startTransition] = useTransition();
 
   async function handleDelete(ev: EventSummaryDTO) {
-    const ok = await confirm({
+    await confirm({
       title: `${t.common.delete} "${ev.title}"?`,
       description: t.events.deleteDesc,
       confirmLabel: t.events.deleteEventBtn,
+      loadingLabel: locale === "ta" ? "நீக்கப்படுகிறது..." : "Deleting...",
       cancelLabel: t.common.cancel,
       tone: "danger",
-    });
-    if (!ok) return;
-
-    startTransition(async () => {
-      const res = await deleteEventAction(ev.id);
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
-      }
-      toast.success(
-        locale === "ta"
-          ? `"${ev.title}" நீக்கப்பட்டது.`
-          : `Deleted "${ev.title}".`,
-      );
+      onConfirm: async () => {
+        const res = await deleteEventAction(ev.id);
+        if (!res.ok) {
+          toast.error(res.error);
+          return false;
+        }
+        toast.success(
+          locale === "ta"
+            ? `"${ev.title}" நீக்கப்பட்டது.`
+            : `Deleted "${ev.title}".`,
+        );
+        return true;
+      },
     });
   }
 
@@ -119,7 +117,6 @@ export function EventsList({
                 <Button
                   variant="ghost"
                   size="sm"
-                  disabled={isPending}
                   onClick={() => handleDelete(ev)}
                   className="text-red-600 hover:bg-red-50 hover:text-red-700"
                 >

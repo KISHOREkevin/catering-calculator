@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import {
   Calculator,
   ChefHat,
@@ -23,7 +23,6 @@ export function FoodsList({ initialFoods }: { initialFoods: FoodDTO[] }) {
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
   const { confirm, toast } = useFeedback();
-  const [isPending, startTransition] = useTransition();
 
   const categories = useMemo(() => {
     return Array.from(new Set(initialFoods.map((f) => f.category))).sort();
@@ -52,26 +51,26 @@ export function FoodsList({ initialFoods }: { initialFoods: FoodDTO[] }) {
 
   async function handleDelete(food: FoodDTO) {
     const displayName = translateItemName(food.name, locale, food.nameTa);
-    const ok = await confirm({
+    await confirm({
       title: `${t.common.delete} "${displayName}"?`,
       description: t.foods.deleteDesc,
       confirmLabel: t.common.delete,
+      loadingLabel: locale === "ta" ? "நீக்கப்படுகிறது..." : "Deleting...",
       cancelLabel: t.common.cancel,
       tone: "danger",
-    });
-    if (!ok) return;
-
-    startTransition(async () => {
-      const res = await deleteFoodAction(food.id);
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
-      }
-      toast.success(
-        locale === "ta"
-          ? `"${displayName}" நீக்கப்பட்டது.`
-          : `Deleted "${displayName}".`,
-      );
+      onConfirm: async () => {
+        const res = await deleteFoodAction(food.id);
+        if (!res.ok) {
+          toast.error(res.error);
+          return false;
+        }
+        toast.success(
+          locale === "ta"
+            ? `"${displayName}" நீக்கப்பட்டது.`
+            : `Deleted "${displayName}".`,
+        );
+        return true;
+      },
     });
   }
 
@@ -212,7 +211,6 @@ export function FoodsList({ initialFoods }: { initialFoods: FoodDTO[] }) {
                     <Button
                       variant="ghost"
                       size="sm"
-                      disabled={isPending}
                       onClick={() => handleDelete(food)}
                       className="text-red-600 hover:bg-red-50 hover:text-red-700"
                       aria-label={`${t.common.delete} ${food.name}`}

@@ -29,25 +29,27 @@ export function DeleteEventButton({ id, title }: { id: string; title: string }) 
   const [isPending, startTransition] = useTransition();
 
   async function handleDelete() {
-    const ok = await confirm({
+    await confirm({
       title: `${t.common.delete} "${title}"?`,
       description: t.events.deleteDesc,
       confirmLabel: t.events.deleteEventBtn,
+      loadingLabel: locale === "ta" ? "நீக்கப்படுகிறது..." : "Deleting...",
       cancelLabel: t.common.cancel,
       tone: "danger",
-    });
-    if (!ok) return;
-
-    startTransition(async () => {
-      const res = await deleteEventAction(id);
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
-      }
-      toast.success(
-        locale === "ta" ? `"${title}" நீக்கப்பட்டது.` : `Deleted "${title}".`,
-      );
-      router.push("/events");
+      onConfirm: async () => {
+        const res = await deleteEventAction(id);
+        if (!res.ok) {
+          toast.error(res.error);
+          return false;
+        }
+        toast.success(
+          locale === "ta" ? `"${title}" நீக்கப்பட்டது.` : `Deleted "${title}".`,
+        );
+        startTransition(() => {
+          router.push("/events");
+        });
+        return true;
+      },
     });
   }
 
@@ -55,10 +57,10 @@ export function DeleteEventButton({ id, title }: { id: string; title: string }) 
     <Button
       variant="danger"
       size="sm"
-      disabled={isPending}
+      loading={isPending}
       onClick={handleDelete}
     >
-      <Trash2 className="h-4 w-4" />
+      {!isPending && <Trash2 className="h-4 w-4" />}
       {t.common.delete}
     </Button>
   );

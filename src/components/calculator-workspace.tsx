@@ -373,9 +373,10 @@ export function CalculatorWorkspace({
             <Button
               type="submit"
               size="lg"
-              disabled={isPending || selectedMap.size === 0}
+              loading={isPending}
+              disabled={selectedMap.size === 0}
             >
-              <Calculator className="h-4 w-4" />
+              {!isPending && <Calculator className="h-4 w-4" />}
               {isPending
                 ? t.calculator.calculating
                 : t.calculator.generateReport}
@@ -400,10 +401,11 @@ export function CalculatorWorkspace({
           </div>
           <Button
             type="submit"
-            disabled={isPending || selectedMap.size === 0}
+            loading={isPending}
+            disabled={selectedMap.size === 0}
             className="shrink-0"
           >
-            <Calculator className="h-4 w-4" />
+            {!isPending && <Calculator className="h-4 w-4" />}
             {isPending
               ? t.calculator.calculating
               : t.calculator.calculateShort}
@@ -487,7 +489,7 @@ export function CalculatorWorkspace({
               >
                 {t.common.cancel}
               </Button>
-              <Button type="submit" disabled={isSaving}>
+              <Button type="submit" loading={isSaving}>
                 {isSaving ? t.common.saving : t.calculator.saveReportBtn}
               </Button>
             </div>

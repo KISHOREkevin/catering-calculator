@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { AlertCircle, ArrowLeft, Languages, Plus, Save, Trash2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, Languages, Loader2, Plus, Save, Trash2 } from "lucide-react";
 import { createFoodAction, updateFoodAction } from "@/actions/foods";
 import { translateToTamilAction } from "@/actions/translate";
 import { FOOD_CATEGORIES } from "@/lib/constants";
@@ -295,7 +295,11 @@ export function FoodBuilderForm({
                 onClick={handleAutoTranslate}
                 className="inline-flex items-center gap-1 rounded-lg bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2.5 py-1 text-[11px] font-semibold text-teal-800 transition-colors disabled:opacity-45 cursor-pointer"
               >
-                <Languages className="h-3 w-3" />
+                {isTranslating ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Languages className="h-3 w-3" />
+                )}
                 {isTranslating
                   ? t.ingredients.translating
                   : t.ingredients.autoTranslateBtn}
@@ -504,8 +508,8 @@ export function FoodBuilderForm({
           >
             {t.common.cancel}
           </Link>
-          <Button type="submit" disabled={isPending} size="lg">
-            <Save className="h-4 w-4" />
+          <Button type="submit" loading={isPending} size="lg">
+            {!isPending && <Save className="h-4 w-4" />}
             {isPending
               ? t.common.saving
               : existingFood
