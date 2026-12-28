@@ -194,83 +194,98 @@ export function AppFeedbackProvider({ children }: { children: ReactNode }) {
       )}
 
       {/* Native-style Confirm Dialog / Bottom Sheet */}
-      {confirmState && (
-        <div
-          role="alertdialog"
-          aria-modal="true"
-          aria-labelledby="confirm-dialog-title"
-          aria-describedby={
-            confirmState.description ? "confirm-dialog-desc" : undefined
-          }
-          className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center sm:p-4"
-        >
+      {confirmState &&
+        typeof document !== "undefined" &&
+        createPortal(
           <div
-            onClick={() => settleConfirm(false)}
-            className="animate-backdrop-fade fixed inset-0 bg-black/45 backdrop-blur-[2px]"
-          />
-          <div className="animate-sheet-up relative z-10 w-full max-w-sm rounded-t-3xl rounded-b-none sm:rounded-2xl bg-white p-5 sm:p-6 shadow-2xl border border-[#e5e2d9] safe-pb">
-            <div className="sm:hidden mx-auto w-10 h-1 rounded-full bg-zinc-300 -mt-1 mb-4" />
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="confirm-dialog-title"
+            aria-describedby={
+              confirmState.description ? "confirm-dialog-desc" : undefined
+            }
+            className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center sm:p-6"
+          >
+            <div
+              onClick={() => settleConfirm(false)}
+              className="animate-backdrop-fade fixed inset-0 bg-zinc-950/50 backdrop-blur-[3px]"
+            />
+            <div className="animate-sheet-up relative z-10 w-full max-w-[420px] overflow-hidden rounded-t-3xl rounded-b-none sm:rounded-2xl bg-white shadow-2xl border border-[#e5e2d9] safe-pb">
+              <div className="sm:hidden mx-auto w-10 h-1 rounded-full bg-zinc-300 mt-2.5" />
 
-            <div className="flex items-start gap-3.5">
-              <div
-                className={cn(
-                  "h-11 w-11 rounded-2xl flex items-center justify-center shrink-0",
-                  confirmState.tone === "danger"
-                    ? "bg-red-50 text-red-600"
-                    : "bg-teal-50 text-teal-700",
-                )}
-              >
-                {confirmState.tone === "danger" ? (
-                  <Trash2 className="h-5 w-5" />
-                ) : (
-                  <AlertTriangle className="h-5 w-5" />
-                )}
-              </div>
-              <div className="flex-1 min-w-0 pt-0.5">
-                <h2
-                  id="confirm-dialog-title"
-                  className="text-base font-semibold text-zinc-900"
-                >
-                  {confirmState.title}
-                </h2>
-                {confirmState.description && (
-                  <p
-                    id="confirm-dialog-desc"
-                    className="text-sm text-zinc-500 mt-1 leading-relaxed"
+              <div className="p-6">
+                <div className="flex items-start gap-4">
+                  <div
+                    className={cn(
+                      "h-11 w-11 rounded-full flex items-center justify-center shrink-0 ring-4",
+                      confirmState.tone === "danger"
+                        ? "bg-red-50 text-red-600 ring-red-50/70"
+                        : "bg-teal-50 text-teal-700 ring-teal-50/70",
+                    )}
                   >
-                    {confirmState.description}
-                  </p>
-                )}
+                    {confirmState.tone === "danger" ? (
+                      <Trash2 className="h-5 w-5" />
+                    ) : (
+                      <AlertTriangle className="h-5 w-5" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0 pt-0.5">
+                    <h2
+                      id="confirm-dialog-title"
+                      className="text-base font-semibold tracking-tight text-zinc-900"
+                    >
+                      {confirmState.title}
+                    </h2>
+                    {confirmState.description && (
+                      <p
+                        id="confirm-dialog-desc"
+                        className="text-sm text-zinc-500 mt-1.5 leading-relaxed"
+                      >
+                        {confirmState.description}
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => settleConfirm(false)}
+                    aria-label="Close"
+                    className="p-1.5 -mr-1.5 -mt-1.5 rounded-full text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer shrink-0"
+                  >
+                    <X className="h-4.5 w-4.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2.5 px-6 py-4 bg-zinc-50/80 border-t border-[#efede7]">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => settleConfirm(false)}
+                  autoFocus
+                  className="w-full sm:w-auto sm:min-w-[88px]"
+                >
+                  {confirmState.cancelLabel ?? "Cancel"}
+                </Button>
+                <Button
+                  type="button"
+                  variant={
+                    confirmState.tone === "danger" ? "danger" : "primary"
+                  }
+                  onClick={() => settleConfirm(true)}
+                  className={cn(
+                    "w-full sm:w-auto sm:min-w-[88px] shadow-sm",
+                    confirmState.tone === "danger" &&
+                      "bg-red-600 text-white border-red-600 hover:bg-red-700",
+                  )}
+                >
+                  {confirmState.confirmLabel ??
+                    (confirmState.tone === "danger" ? "Delete" : "Confirm")}
+                </Button>
               </div>
             </div>
-
-            <div className="grid grid-cols-2 gap-2.5 mt-6">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => settleConfirm(false)}
-                className="w-full rounded-xl"
-              >
-                {confirmState.cancelLabel ?? "Cancel"}
-              </Button>
-              <Button
-                type="button"
-                variant={confirmState.tone === "danger" ? "danger" : "primary"}
-                onClick={() => settleConfirm(true)}
-                className={cn(
-                  "w-full rounded-xl",
-                  confirmState.tone === "danger" &&
-                    "bg-red-600 text-white border-red-600 hover:bg-red-700",
-                )}
-                autoFocus
-              >
-                {confirmState.confirmLabel ??
-                  (confirmState.tone === "danger" ? "Delete" : "Confirm")}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
     </FeedbackContext.Provider>
   );
 }
