@@ -1,12 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Check,
+  Copy,
   Download,
+  FileDown,
   Languages,
+  MessageCircle,
   Printer,
   RotateCcw,
+  Share2,
   ShoppingBasket,
   Users,
   Utensils,
@@ -22,9 +26,14 @@ import {
   translateItemName,
   type Locale,
 } from "@/lib/i18n";
+import {
+  buildShoppingListText,
+  generateShoppingListPdf,
+  triggerBlobDownload,
+} from "@/lib/pdf-share";
 import { useLanguage } from "./language-provider";
 import { Badge, Button, Card } from "./ui/primitives";
-import { useFeedback } from "./ui/app-feedback";
+import { ModalSheet, useFeedback } from "./ui/app-feedback";
 
 export function ReportView({
   report,
@@ -51,6 +60,169 @@ export function ReportView({
 
   // Handy market checklist state for checking off bought items on mobile
   const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
+  const [isSharingPdf, setIsSharingPdf] = useState(false);
+  const [shareSheetOpen, setShareSheetOpen] = useState(false);
+  const [readyPdf, setReadyPdf] = useState<{
+    blob: Blob;
+    file: File;
+    filename: string;
+    locale: Locale;
+  } | null>(null);
+  const cachedPdfRef = useRef<{
+    blob: Blob;
+    file: File;
+    filename: string;
+    locale: Locale;
+  } | null>(null);
+
+  // Pre-build the privacy-safe PDF in the background so tapping "Share PDF"
+  // invokes navigator.share({ files }) SYNCHRONOUSLY inside the tap gesture
+  // (prevents iOS Safari & Android Chrome from blocking file share with NotAllowedError).
+  useEffect(() => {
+    let cancelled = false;
+    cachedPdfRef.current = null;
+    const timer = window.setTimeout(() => {
+      generateShoppingListPdf({
+        report,
+        locale: reportLocale,
+        title,
+        eventDate,
+        notes,
+      })
+        .then((res) => {
+          if (cancelled) return;
+          const entry = { ...res, locale: reportLocale };
+          cachedPdfRef.current = entry;
+          setReadyPdf(entry);
+        })
+        .catch(() => {
+          // Silent — user can still trigger generation on click
+        });
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [report, reportLocale, title, eventDate, notes]);
+
+  function tryNativeShareFile(file: File): "shared" | "unsupported" | "blocked" | "aborted" {
+    const canShareFiles =
+      typeof navigator !== "undefined" &&
+      typeof navigator.share === "function" &&
+      typeof navigator.canShare === "function" &&
+      navigator.canShare({ files: [file] });
+
+    if (!canShareFiles) return "unsupported";
+
+    // Must be called directly during a user gesture for WhatsApp PDF attachment to work
+    try {
+      const sharePromise = navigator.share({ files: [file] });
+      sharePromise.catch((err) => {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setShareSheetOpen(true);
+      });
+      return "shared";
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return "aborted";
+      }
+      return "blocked";
+    }
+  }
+
+  async function ensurePdfReady() {
+    if (cachedPdfRef.current && cachedPdfRef.current.locale === reportLocale) {
+      return cachedPdfRef.current;
+    }
+    const generated = await generateShoppingListPdf({
+      report,
+      locale: reportLocale,
+      title,
+      eventDate,
+      notes,
+    });
+    const entry = { ...generated, locale: reportLocale };
+    cachedPdfRef.current = entry;
+    setReadyPdf(entry);
+    return entry;
+  }
+
+  async function handleSharePdf() {
+    if (isSharingPdf) return;
+
+    // FAST PATH: PDF already pre-built — fire native PDF share synchronously inside the tap!
+    if (cachedPdfRef.current && cachedPdfRef.current.locale === reportLocale) {
+      const status = tryNativeShareFile(cachedPdfRef.current.file);
+      if (status === "shared" || status === "aborted") return;
+      setShareSheetOpen(true);
+      return;
+    }
+
+    // SLOW PATH: build first, then try native share (or show modal with instant Share PDF Now button)
+    setIsSharingPdf(true);
+    try {
+      const entry = await ensurePdfReady();
+      const status = tryNativeShareFile(entry.file);
+      if (status === "shared" || status === "aborted") return;
+      setShareSheetOpen(true);
+    } catch (err) {
+      console.error("PDF generation failed:", err);
+      toast.error(rt.report.pdfFailedToast);
+    } finally {
+      setIsSharingPdf(false);
+    }
+  }
+
+  async function handleFallbackDownloadPdf() {
+    setIsSharingPdf(true);
+    try {
+      const entry = await ensurePdfReady();
+      triggerBlobDownload(entry.blob, entry.filename);
+      toast.success(rt.report.pdfDownloadedToast);
+    } catch {
+      toast.error(rt.report.pdfFailedToast);
+    } finally {
+      setIsSharingPdf(false);
+    }
+  }
+
+  async function handleWhatsappPdfShare() {
+    // Mobile: share real PDF directly into WhatsApp via native file share
+    if (cachedPdfRef.current && cachedPdfRef.current.locale === reportLocale) {
+      const status = tryNativeShareFile(cachedPdfRef.current.file);
+      if (status === "shared" || status === "aborted") {
+        setShareSheetOpen(false);
+        return;
+      }
+    }
+
+    // Desktop fallback: WhatsApp Web URLs cannot attach files, so download the real PDF
+    // and open WhatsApp Web so the user can drop the PDF right into their chat.
+    setIsSharingPdf(true);
+    try {
+      const entry = await ensurePdfReady();
+      triggerBlobDownload(entry.blob, entry.filename);
+      toast.success(rt.report.shareWhatsappDownloadedToast);
+      window.open("https://web.whatsapp.com", "_blank", "noopener,noreferrer");
+      setShareSheetOpen(false);
+    } catch {
+      toast.error(rt.report.pdfFailedToast);
+    } finally {
+      setIsSharingPdf(false);
+    }
+  }
+
+  async function handleCopyText() {
+    const text = buildShoppingListText(report, reportLocale, title, eventDate);
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(rt.report.copiedToast);
+      setShareSheetOpen(false);
+    } catch {
+      toast.error(rt.report.pdfFailedToast);
+    }
+  }
 
   function toggleChecked(id: string) {
     setCheckedIds((prev) => {
@@ -247,6 +419,15 @@ export function ReportView({
           <Button variant="secondary" size="sm" onClick={() => window.print()}>
             <Printer className="h-4 w-4" />
             {rt.report.printPdf}
+          </Button>
+          <Button
+            size="sm"
+            loading={isSharingPdf}
+            onClick={handleSharePdf}
+            className="col-span-2 sm:col-span-1"
+          >
+            {!isSharingPdf && <Share2 className="h-4 w-4" />}
+            {isSharingPdf ? rt.report.preparingPdf : rt.report.shareBtn}
           </Button>
         </div>
       </div>
@@ -615,6 +796,103 @@ export function ReportView({
           </div>
         </div>
       </Card>
+
+      {/* Fallback Share Sheet for Desktop / browsers without native PDF file sharing */}
+      <ModalSheet
+        open={shareSheetOpen}
+        onClose={() => setShareSheetOpen(false)}
+        title={rt.report.shareModalTitle}
+        subtitle={rt.report.shareModalSubtitle}
+        maxWidthClass="max-w-md"
+      >
+        <div className="space-y-2.5">
+          {readyPdf &&
+            readyPdf.locale === reportLocale &&
+            typeof navigator !== "undefined" &&
+            typeof navigator.share === "function" &&
+            typeof navigator.canShare === "function" &&
+            navigator.canShare({ files: [readyPdf.file] }) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const status = tryNativeShareFile(readyPdf.file);
+                  if (status === "shared" || status === "aborted") {
+                    setShareSheetOpen(false);
+                  }
+                }}
+                className="w-full text-left flex items-center gap-3.5 rounded-xl border border-teal-300 bg-teal-50/70 hover:bg-teal-50 p-3.5 transition-all active:scale-[0.99] cursor-pointer"
+              >
+                <div className="h-10 w-10 rounded-xl bg-teal-700 text-white flex items-center justify-center shrink-0">
+                  <Share2 className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold text-teal-950">
+                    {rt.report.shareNativeNow}
+                  </div>
+                  <div className="text-xs text-teal-800/80 mt-0.5">
+                    {rt.report.shareNativeNowSub}
+                  </div>
+                </div>
+              </button>
+            )}
+
+          <button
+            type="button"
+            disabled={isSharingPdf}
+            onClick={handleWhatsappPdfShare}
+            className="w-full text-left flex items-center gap-3.5 rounded-xl border border-[#e5e2d9] bg-white hover:bg-emerald-50/60 hover:border-emerald-300 p-3.5 transition-all active:scale-[0.99] cursor-pointer disabled:opacity-60"
+          >
+            <div className="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+              <MessageCircle className="h-5 w-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-semibold text-zinc-900">
+                {rt.report.shareWhatsapp}
+              </div>
+              <div className="text-xs text-zinc-500 mt-0.5">
+                {rt.report.shareWhatsappSub}
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            disabled={isSharingPdf}
+            onClick={handleFallbackDownloadPdf}
+            className="w-full text-left flex items-center gap-3.5 rounded-xl border border-[#e5e2d9] bg-white hover:bg-teal-50/50 hover:border-teal-300 p-3.5 transition-all active:scale-[0.99] cursor-pointer disabled:opacity-60"
+          >
+            <div className="h-10 w-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
+              <FileDown className="h-5 w-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-semibold text-zinc-900">
+                {rt.report.shareDownloadPdf}
+              </div>
+              <div className="text-xs text-zinc-500 mt-0.5">
+                {rt.report.shareDownloadPdfSub}
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCopyText}
+            className="w-full text-left flex items-center gap-3.5 rounded-xl border border-[#e5e2d9] bg-white hover:bg-zinc-50 hover:border-zinc-300 p-3.5 transition-all active:scale-[0.99] cursor-pointer"
+          >
+            <div className="h-10 w-10 rounded-xl bg-zinc-100 text-zinc-700 flex items-center justify-center shrink-0">
+              <Copy className="h-5 w-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-semibold text-zinc-900">
+                {rt.report.shareCopyText}
+              </div>
+              <div className="text-xs text-zinc-500 mt-0.5">
+                {rt.report.shareCopyTextSub}
+              </div>
+            </div>
+          </button>
+        </div>
+      </ModalSheet>
     </div>
   );
 }
