@@ -85,17 +85,6 @@ export function ReportView({
             : reportLocale === "ta"
               ? "எண்"
               : "pcs";
-      const usedIn = item.usedIn
-        .map((u) => {
-          const fq = formatQuantityLocalized(
-            u.finalBaseQty,
-            item.unitType,
-            reportLocale,
-          );
-          return `${translateItemName(u.foodName, reportLocale, u.foodNameTa)} (${fq.primary})`;
-        })
-        .join("; ");
-
       lines.push(
         [
           translateCategory(item.category, reportLocale),
@@ -110,7 +99,6 @@ export function ReportView({
             formatCurrency,
             reportLocale,
           ),
-          usedIn,
           item.estimatedCost.toFixed(2),
         ]
           .map(escapeCsvCell)
@@ -120,22 +108,12 @@ export function ReportView({
 
     lines.push("");
     lines.push(
-      ["Summary", rt.report.totalGuests, report.guestCount]
+      [rt.report.totalItemsLabel, report.uniqueIngredientCount]
         .map(escapeCsvCell)
         .join(","),
     );
     lines.push(
-      ["Summary", "Buffer %", `${report.bufferPercent}%`]
-        .map(escapeCsvCell)
-        .join(","),
-    );
-    lines.push(
-      ["Summary", rt.report.totalBudget, report.grandTotal.toFixed(2)]
-        .map(escapeCsvCell)
-        .join(","),
-    );
-    lines.push(
-      ["Summary", rt.report.costPerGuest, report.costPerGuest.toFixed(2)]
+      [rt.report.grandTotalFull, report.grandTotal.toFixed(2)]
         .map(escapeCsvCell)
         .join(","),
     );
@@ -145,13 +123,13 @@ export function ReportView({
     });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    const slug = (title || `catering-report-${report.guestCount}-guests`)
+    const slug = (title ? `${title}-shopping-list` : "shopping-list")
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "");
     const suffix = reportLocale === "ta" ? "-ta" : "";
     a.href = url;
-    a.download = `${slug || "catering-report"}${suffix}.csv`;
+    a.download = `${slug || "shopping-list"}${suffix}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     toast.success(rt.report.csvDownloaded);
@@ -192,9 +170,14 @@ export function ReportView({
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
           <div>
             <h2 className="text-xl print:text-base font-bold text-zinc-900">
-              {title || rt.report.defaultTitle}
+              <span className="print:hidden">
+                {title || rt.report.defaultTitle}
+              </span>
+              <span className="hidden print:inline">
+                {title || rt.report.printDefaultTitle}
+              </span>
             </h2>
-            <p className="text-xs print:text-[10px] text-zinc-500 mt-0.5">
+            <p className="text-xs print:text-[10px] text-zinc-500 mt-0.5 print:hidden">
               {eventDate ? `${formatDate(eventDate)} · ` : ""}
               {report.guestCount.toLocaleString("en-IN")} {rt.common.guests} ·{" "}
               {report.selectedFoodCount} {rt.common.foods} ·{" "}
@@ -202,6 +185,10 @@ export function ReportView({
               {report.bufferPercent > 0
                 ? ` · +${report.bufferPercent}% ${rt.calculator.bufferShort}`
                 : ""}
+            </p>
+            <p className="hidden print:block text-[10px] text-zinc-500 mt-0.5">
+              {eventDate ? `${formatDate(eventDate)} · ` : ""}
+              {report.uniqueIngredientCount} {rt.report.ingredientsWord}
             </p>
             {notes && (
               <p className="text-xs text-zinc-600 mt-1 italic">{notes}</p>
@@ -264,33 +251,46 @@ export function ReportView({
         </div>
       </div>
 
-      {/* KPI Cards */}
+      {/* KPI Cards (Print shows ONLY Total Items & Total Budget to keep menu/ratios private) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5 print-kpi-grid print-avoid-break">
-        <Card className="p-3.5 sm:p-4 print:p-2.5 print-card">
-          <div className="flex items-center justify-between text-xs print:text-[10px] text-zinc-500">
+        <Card className="p-3.5 sm:p-4 print:hidden">
+          <div className="flex items-center justify-between text-xs text-zinc-500">
             <span>{rt.report.totalGuests}</span>
-            <Users className="h-4 w-4 print:h-3.5 print:w-3.5 text-teal-700" />
+            <Users className="h-4 w-4 text-teal-700" />
           </div>
-          <div className="text-xl sm:text-2xl print:text-base font-bold text-zinc-900 mt-1 tabular-nums">
+          <div className="text-xl sm:text-2xl font-bold text-zinc-900 mt-1 tabular-nums">
             {report.guestCount.toLocaleString("en-IN")}
           </div>
           {report.bufferPercent > 0 && (
-            <div className="text-[11px] print:text-[9px] text-amber-700 mt-0.5">
+            <div className="text-[11px] text-amber-700 mt-0.5">
               +{report.bufferPercent}% {rt.report.bufferAdded}
             </div>
           )}
         </Card>
 
-        <Card className="p-3.5 sm:p-4 print:p-2.5 print-card">
-          <div className="flex items-center justify-between text-xs print:text-[10px] text-zinc-500">
+        <Card className="p-3.5 sm:p-4 print:hidden">
+          <div className="flex items-center justify-between text-xs text-zinc-500">
             <span>{rt.report.selectedFoods}</span>
-            <Utensils className="h-4 w-4 print:h-3.5 print:w-3.5 text-teal-700" />
+            <Utensils className="h-4 w-4 text-teal-700" />
           </div>
-          <div className="text-xl sm:text-2xl print:text-base font-bold text-zinc-900 mt-1 tabular-nums">
+          <div className="text-xl sm:text-2xl font-bold text-zinc-900 mt-1 tabular-nums">
             {report.selectedFoodCount}
           </div>
-          <div className="text-[11px] print:text-[9px] text-zinc-500 mt-0.5">
+          <div className="text-[11px] text-zinc-500 mt-0.5">
             {report.uniqueIngredientCount} {rt.report.ingredientsWord}
+          </div>
+        </Card>
+
+        <Card className="hidden print:block print:p-2.5 print-card">
+          <div className="flex items-center justify-between text-[10px] text-zinc-500">
+            <span>{rt.report.totalItemsLabel}</span>
+            <ShoppingBasket className="h-3.5 w-3.5 text-teal-700" />
+          </div>
+          <div className="text-base font-bold text-zinc-900 mt-1 tabular-nums">
+            {report.uniqueIngredientCount}
+          </div>
+          <div className="text-[9px] text-zinc-500 mt-0.5">
+            {rt.report.ingredientsWord}
           </div>
         </Card>
 
@@ -307,22 +307,22 @@ export function ReportView({
           </div>
         </Card>
 
-        <Card className="p-3.5 sm:p-4 print:p-2.5 print-card">
-          <div className="flex items-center justify-between text-xs print:text-[10px] text-zinc-500">
+        <Card className="p-3.5 sm:p-4 print:hidden">
+          <div className="flex items-center justify-between text-xs text-zinc-500">
             <span>{rt.report.costPerGuest}</span>
-            <ShoppingBasket className="h-4 w-4 print:h-3.5 print:w-3.5 text-teal-700" />
+            <ShoppingBasket className="h-4 w-4 text-teal-700" />
           </div>
-          <div className="text-xl sm:text-2xl print:text-base font-bold text-zinc-900 mt-1 tabular-nums">
+          <div className="text-xl sm:text-2xl font-bold text-zinc-900 mt-1 tabular-nums">
             {formatCurrency(report.costPerGuest)}
           </div>
-          <div className="text-[11px] print:text-[9px] text-zinc-500 mt-0.5">
+          <div className="text-[11px] text-zinc-500 mt-0.5">
             {rt.report.avgPerPlate}
           </div>
         </Card>
       </div>
 
-      {/* Selected Foods Summary */}
-      <Card className="p-4 sm:p-5 print:p-3 space-y-3 print:space-y-2 print-card print-avoid-break">
+      {/* Selected Foods Summary (Hidden in PDF/Print so recipes/dishes stay private) */}
+      <Card className="no-print p-4 sm:p-5 space-y-3">
         <h3 className="text-sm print:text-xs font-semibold text-zinc-900">
           {rt.report.menuBreakdown}
         </h3>
@@ -360,8 +360,11 @@ export function ReportView({
               <span className="md:hidden print:hidden">
                 {rt.report.mobileHint}
               </span>
-              <span className="hidden md:inline print:inline">
+              <span className="hidden md:inline print:hidden">
                 {rt.report.desktopHint}
+              </span>
+              <span className="hidden print:inline">
+                {rt.report.printHint}
               </span>
             </p>
           </div>
@@ -513,7 +516,7 @@ export function ReportView({
             <thead>
               <tr className="border-b border-[#e5e2d9] bg-zinc-50 text-xs print:text-[9.5px] font-semibold text-zinc-600 uppercase tracking-wide">
                 <th className="px-4 py-3">{rt.report.colIngredient}</th>
-                <th className="px-4 py-3">{rt.report.colUsedIn}</th>
+                <th className="px-4 py-3 print:hidden">{rt.report.colUsedIn}</th>
                 <th className="px-4 py-3 text-right">
                   {rt.report.colTotalNeeded}
                 </th>
@@ -528,7 +531,13 @@ export function ReportView({
                 <tr className="bg-zinc-100/75 print:bg-zinc-100">
                   <td
                     colSpan={4}
-                    className="px-4 py-2 text-xs print:text-[9.5px] font-bold uppercase tracking-wider text-zinc-700"
+                    className="px-4 py-2 text-xs font-bold uppercase tracking-wider text-zinc-700 print:hidden"
+                  >
+                    {translateCategory(group.category, reportLocale)}
+                  </td>
+                  <td
+                    colSpan={3}
+                    className="hidden print:table-cell px-4 py-2 text-[9.5px] font-bold uppercase tracking-wider text-zinc-700"
                   >
                     {translateCategory(group.category, reportLocale)}
                   </td>
@@ -547,7 +556,7 @@ export function ReportView({
                       <td className="px-4 py-3 font-medium text-zinc-900">
                         {translateItemName(item.name, reportLocale, item.nameTa)}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3 print:hidden">
                         <div className="flex flex-wrap gap-1">
                           {item.usedIn.map((u) => {
                             const partQty = formatQuantityLocalized(
